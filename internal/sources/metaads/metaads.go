@@ -673,9 +673,15 @@ func creativeURLs(raw json.RawMessage) []string {
 	var walk func(key string, v any)
 	walk = func(key string, v any) {
 		k := strings.ToLower(key)
-		for _, media := range []string{"image", "picture", "video", "thumbnail", "icon"} {
-			if strings.Contains(k, media) {
-				return
+		// video_data is not media: it is the story wrapper of a video ad
+		// (object_story_spec.video_data), and the ad's destination sits
+		// inside it at call_to_action.value.link. Its media fields (image_url,
+		// video_id, ...) are still skipped one level down.
+		if k != "video_data" {
+			for _, media := range []string{"image", "picture", "video", "thumbnail", "icon"} {
+				if strings.Contains(k, media) {
+					return
+				}
 			}
 		}
 		switch x := v.(type) {

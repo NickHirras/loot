@@ -539,6 +539,15 @@ func TestCreativeURLs(t *testing.T) {
 		t.Errorf("got %v want %v", got, want)
 	}
 
+	// A video (reel) ad keeps its destination inside video_data, which must
+	// be walked even though its media fields are not.
+	video := json.RawMessage(`{"object_story_spec": {"video_data": {
+		"video_id": "123", "image_url": "https://example.com/cover.jpg",
+		"call_to_action": {"type": "LEARN_MORE", "value": {"link": "https://example.com/go/igad-r6"}}}}}`)
+	if got, want := creativeURLs(video), []string{"https://example.com/go/igad-r6"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("video ad: got %v want %v", got, want)
+	}
+
 	var many []string
 	for i := 0; i < 15; i++ {
 		many = append(many, `"https://example.com/`+string(rune('a'+i))+`"`)
