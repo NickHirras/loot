@@ -309,3 +309,56 @@ func TestFunnelStoreStages(t *testing.T) {
 		t.Errorf("total installs = %v", got)
 	}
 }
+
+// A link's own event counts follow its visits: to the day, to the one ad that
+// points at it, and to the links list, where a shared link shows both ads.
+func TestLinkEvents(t *testing.T) {
+	st := newStore(t)
+	day := "2026-03-09"
+	withEvents := func(label string, visits int, events map[string]int) core.Event {
+		return funnelEvent(t, "links", core.KindLinkDay, "site", day, label, t0,
+			core.LinkDay{Label: label, Visits: visits, Events: events})
+	}
+	insertAll(t, st,
+		adDay(t, "App", day, t0, core.AdDay{AdID: "a1", Spend: 5, Currency: "USD",
+			URLs: []string{"https://example.com/get/?a=start&src=ad-1"}}),
+		adDay(t, "App", day, t0, core.AdDay{AdID: "a1fb", Spend: 4, Currency: "USD",
+			URLs: []string{"https://example.com/get/?a=start&src=ad-1-fb"}}),
+		adDay(t, "App", day, t0, core.AdDay{AdID: "a2", Spend: 3, Currency: "USD",
+			URLs: []string{"https://example.com/go/shared"}}),
+		adDay(t, "App", day, t0, core.AdDay{AdID: "a3", Spend: 2, Currency: "USD",
+			URLs: []string{"https://example.com/go/shared"}}),
+		withEvents("ad-1", 10, map[string]int{"view": 10, "tap": 0}),
+		withEvents("ad-1-fb", 6, map[string]int{"view": 6, "tap": 4}),
+		withEvents("shared", 5, map[string]int{"view": 5, "tap": 1}),
+		withEvents("elsewhere", 50, map[string]int{"view": 50, "tap": 9}),
+	)
+
+	rep := funnel(t, st.Scoped("App"), day, day, store.FunnelOptions{})
+	if got := rep.Days[0].LinkEvents; got["view"] != 21 || got["tap"] != 5 {
+		t.Errorf("day link events = %v, want view 21, tap 5", got)
+	}
+	if got := rep.Totals.LinkEvents; got["view"] != 21 || got["tap"] != 5 {
+		t.Errorf("total link events = %v, want view 21, tap 5", got)
+	}
+	byAd := map[string]map[string]int{}
+	for _, a := range rep.Ads {
+		byAd[a.AdID] = a.LinkEvents
+	}
+	// "ad-1" must not pick up the "-fb" link's taps.
+	if byAd["a1"]["view"] != 10 || byAd["a1"]["tap"] != 0 || byAd["a1fb"]["tap"] != 4 {
+		t.Errorf("per-ad link events = %v", byAd)
+	}
+	if byAd["a2"] != nil || byAd["a3"] != nil {
+		t.Errorf("a shared link was credited to an ad: %v", byAd)
+	}
+	if len(rep.Links) != 3 {
+		t.Fatalf("links = %+v, want 3 (the unmatched one left out)", rep.Links)
+	}
+	if l := rep.Links[0]; l.Label != "ad-1" || l.Visits != 10 || len(l.AdIDs) != 1 {
+		t.Errorf("first link = %+v, want ad-1 with 10 visits", l)
+	}
+	if l := rep.Links[2]; l.Label != "shared" || len(l.AdIDs) != 2 || l.Events["tap"] != 1 {
+		t.Errorf("shared link = %+v, want both ads and tap 1", l)
+	}
+}

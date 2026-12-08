@@ -81,6 +81,10 @@ type LinkDay struct {
 	// typically a slug.
 	Label  string `json:"label"`
 	Visits int    `json:"visits"`
+	// Events counts what visitors from this link went on to do, by the
+	// operator's own event name ("view", "reach", "tap"), when the link
+	// analytics record more than the visit. It is absent when they do not.
+	Events map[string]int `json:"events,omitempty"`
 }
 
 // SiteEventDay is the payload of a KindSiteEventDay snapshot.
@@ -140,8 +144,12 @@ type FunnelReport struct {
 	// FunnelDay.SiteEvents, or "" when none is configured.
 	SiteEvent string `json:"site_event"`
 
-	Days   []FunnelDay  `json:"days"`
-	Ads    []FunnelAd   `json:"ads"`
+	Days []FunnelDay `json:"days"`
+	Ads  []FunnelAd  `json:"ads"`
+	// Links is one row per tracked link that an ad in the report points at,
+	// with the operator's own counts for it. It is where a link two ads share
+	// shows up, since its visits cannot be split between them.
+	Links  []FunnelLink `json:"links"`
 	Totals FunnelDay    `json:"totals"`
 	Notes  []FunnelNote `json:"notes"`
 	// AsOf is the newest day each stage has any reading for, keyed by stage
@@ -163,6 +171,10 @@ type FunnelDay struct {
 	Conversions *int `json:"conversions"`
 	// LinkVisits are counted by the operator's own redirector.
 	LinkVisits *int `json:"link_visits"`
+	// LinkEvents are the operator's own per-link event counts (LinkDay.Events)
+	// for the links the ads point at, summed by event name. Absent when the
+	// link analytics record no events.
+	LinkEvents map[string]int `json:"link_events,omitempty"`
 	// SiteEvents counts the configured website event across all visitors,
 	// paid or not, so it can exceed Conversions.
 	SiteEvents *int `json:"site_events"`
@@ -189,8 +201,23 @@ type FunnelAd struct {
 	Tracked          bool    `json:"tracked"`
 	// LinkVisits is nil when no tracked link could be tied to this ad.
 	LinkVisits *int `json:"link_visits"`
+	// LinkEvents are the operator's own event counts for the link tied to
+	// this ad, by event name. Absent under the same rule as LinkVisits, and
+	// when the link analytics record no events.
+	LinkEvents map[string]int `json:"link_events,omitempty"`
 	// Series is landing page views per day, aligned with FunnelReport.Days.
 	Series []int `json:"series"`
+}
+
+// FunnelLink is one tracked link's totals over the report's days, as the
+// operator's own analytics counted them.
+type FunnelLink struct {
+	Label string `json:"label"`
+	// AdIDs are the ads whose destination URL contains the label. More than
+	// one means the link is shared, and its counts are credited to no ad.
+	AdIDs  []string       `json:"ad_ids"`
+	Visits int            `json:"visits"`
+	Events map[string]int `json:"events,omitempty"`
 }
 
 // FunnelNote is one thing on the page worth a look. It carries a code and

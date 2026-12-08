@@ -284,7 +284,7 @@ func (s *Server) registerTools() {
 
 	s.addTool(Tool{
 		Name:        "loot_report",
-		Description: "Fetch a comprehensive business overview report combining headline stats, Vault revenue & scorecards, per-app active/all-time audience, ratings & recent reviews, ad funnel (if configured), active quests/mysteries/bosses, waiting chests, and source health.",
+		Description: "Fetch a comprehensive business overview report combining headline stats, Vault revenue for the chosen range plus all-time per-app scorecards (each marked window: all_time, with free_purchases counting promo-code and other no-charge units), per-app active/all-time audience, ratings & recent reviews, ad funnel (if configured), active quests/mysteries/bosses, waiting chests, and source health.",
 		InputSchema: schema(map[string]any{
 			"range":          strProp("Vault revenue window (default: 30d).", "7d", "30d", "90d", "365d"),
 			"app":            appProp,
@@ -307,7 +307,7 @@ func (s *Server) registerTools() {
 
 	s.addTool(Tool{
 		Name:        "loot_vault",
-		Description: "Fetch settled revenue, paid units, refunds, period-over-period comparison, daily revenue series, breakdowns by source/app/country, active subscriptions, realtime RevenueCat today, and all-time per-app scorecards.",
+		Description: "Fetch settled revenue, paid units, refunds, period-over-period comparison, daily revenue series, breakdowns by source/app/country, active subscriptions, realtime RevenueCat today, and all-time per-app scorecards (window: all_time; free_purchases is the no-charge part of purchases).",
 		InputSchema: schema(map[string]any{
 			"range": strProp("Trailing revenue window (default: 30d).", "7d", "30d", "90d", "365d"),
 			"app":   appProp,
@@ -381,7 +381,7 @@ func (s *Server) registerTools() {
 
 	s.addTool(Tool{
 		Name:        "loot_funnel",
-		Description: "Fetch the acquisition funnel: ad spend, impressions, clicks, landing page views, conversions, link visits, site events, store installs, purchases, revenue, per-ad stats, reporting lag (as_of), and automated notes.",
+		Description: "Fetch the acquisition funnel: ad spend, impressions, clicks, landing page views, conversions, link visits, site events, store installs, purchases, revenue, per-ad stats, reporting lag (as_of), and automated notes. When the operator's own link analytics record events, days and ads also carry link_events (counts by event name, e.g. view/reach/tap, counted by the site itself rather than the ad platform) and links lists every tracked link with its visits, events and the ads that point at it.",
 		InputSchema: schema(map[string]any{
 			"days": intProp("Number of trailing days to include, counting today (1-90, default: 14)."),
 			"app":  appProp,

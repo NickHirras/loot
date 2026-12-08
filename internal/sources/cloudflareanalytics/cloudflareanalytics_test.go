@@ -376,3 +376,67 @@ func TestCheckOK(t *testing.T) {
 		t.Errorf("empty result: err = %v, want a warning", err)
 	}
 }
+
+// A site that logs every step into one dataset returns an event on each row.
+// The event named as the visit fills Visits; every event, the visit included,
+// is kept by name.
+func TestEventColumnAndVisitEvent(t *testing.T) {
+	f := &fakeCF{}
+	f.set(200, `{"meta":[{"name":"day","type":"Date"},{"name":"label","type":"String"},{"name":"event","type":"String"},{"name":"n","type":"Float64"}],"data":[
+		{"day":"2026-08-16","label":"spring-a","event":"view","n":"24"},
+		{"day":"2026-08-16","label":"spring-a","event":"Tap","n":"3"},
+		{"day":"2026-08-16","label":"spring-a","event":"tap","n":"1"},
+		{"day":"2026-08-16","label":"spring-b","event":"","n":"7"}
+	],"rows":4}`)
+	srv := httptest.NewServer(http.HandlerFunc(f.handler))
+	t.Cleanup(srv.Close)
+	s, err := cloudflareanalytics.New(cloudflareanalytics.Options{
+		APIToken: fakeToken, AccountID: fakeAccount, App: fakeApp, SQL: testSQL,
+		VisitEvent: "View", BaseURL: srv.URL, HTTPClient: srv.Client(),
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	evs, _, err := s.Poll(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("Poll: %v", err)
+	}
+	if len(evs) != 2 {
+		t.Fatalf("events = %d, want 2", len(evs))
+	}
+	a, b := linkDay(t, evs[0]), linkDay(t, evs[1])
+	if a.Label != "spring-a" || a.Visits != 24 || a.Events["view"] != 24 || a.Events["tap"] != 4 || len(a.Events) != 2 {
+		t.Errorf("spring-a = %+v, want 24 visits, view 24, tap 4", a)
+	}
+	if b.Label != "spring-b" || b.Visits != 7 || b.Events != nil {
+		t.Errorf("spring-b = %+v, want 7 visits and no events", b)
+	}
+
+	// A changed event count is news even when the visits did not move.
+	first := evs[0].DedupeKey
+	f.set(200, `{"data":[{"day":"2026-08-16","label":"spring-a","event":"view","n":"24"},{"day":"2026-08-16","label":"spring-a","event":"tap","n":"5"}],"rows":2}`)
+	evs, _, err = s.Poll(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("Poll: %v", err)
+	}
+	if len(evs) != 1 || evs[0].DedupeKey == first {
+		t.Errorf("dedupe key did not change with the tap count")
+	}
+}
+
+// Without visit_event, rows that carry an event are events only.
+func TestEventRowsAreNotVisitsByDefault(t *testing.T) {
+	f := &fakeCF{}
+	f.set(200, `{"data":[{"day":"2026-08-16","label":"a","event":"tap","n":"2"},{"day":"2026-08-16","label":"a","n":"9"}],"rows":2}`)
+	s := newSource(t, f, testSQL, nil)
+	evs, _, err := s.Poll(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("Poll: %v", err)
+	}
+	if len(evs) != 1 {
+		t.Fatalf("events = %d, want 1", len(evs))
+	}
+	if ld := linkDay(t, evs[0]); ld.Visits != 9 || ld.Events["tap"] != 2 {
+		t.Errorf("link day = %+v, want 9 visits and tap 2", ld)
+	}
+}

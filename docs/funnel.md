@@ -38,6 +38,17 @@ ads both point at is counted for the day but for neither ad, because it cannot
 be split honestly. Labels no ad points at are not counted at all; if no ad
 reports a URL, the day counts every link instead.
 
+**Link events** are what those visitors went on to do, when your link
+analytics record it (see the [`event`
+column](sources/cloudflareanalytics.md#counting-more-than-the-visit-the-event-column)).
+`GET /api/funnel` carries them as `link_events`, a count per event name, on
+each day, on the totals and on each ad, under the same matching rule as link
+visits. Its `links` array lists every tracked link an ad points at with its
+visits, its events and the ids of the ads that point at it, so a link two ads
+share is still visible there. They are your site's own count, not the ad
+platform's: set them beside an ad's attributed conversions to see what the
+platform missed.
+
 **Installs, purchases and revenue** are the same numbers the rest of Loot
 uses, by the same rules:
 

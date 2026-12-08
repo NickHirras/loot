@@ -310,6 +310,9 @@ sources:
     #   FROM my_links
     #   WHERE timestamp > NOW() - INTERVAL '14' DAY
     #   GROUP BY day, label
+    # The query may also return an `event` column (view, reach, tap…). When
+    # every row has one, visit_event names the event that is the visit.
+    visit_event: ""
     poll_interval: 1h
 
   crash:

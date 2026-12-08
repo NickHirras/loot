@@ -12,6 +12,16 @@
 //	label  text identifying the link, typically the slug
 //	n      how many visits, normally SUM(_sample_interval)
 //
+// and may return a fourth,
+//
+//	event  what the visitor did, when the site records more than the visit
+//
+// A row with an empty event (or a query with no event column) counts visits.
+// A row with an event counts that event for the link instead, and lands in
+// LinkDay.Events. When every row carries an event, as with a site that logs
+// "view", "reach" and "tap" into one dataset, Options.VisitEvent names the
+// event that is the visit, so one query fills both numbers.
+//
 // and the operator decides everything else in it: the trailing window, the
 // timezone shift for day, bot filtering and how a label is derived. Loot
 // re-runs it every poll and emits a fresh snapshot for each (label, day)
@@ -72,12 +82,18 @@ const DefaultPollInterval = time.Hour
 // more than any honest set of tracked links over a couple of weeks.
 const MaxRows = 5000
 
-// The three columns the query must return.
+// The three columns the query must return, and the one it may.
 const (
 	colDay   = "day"
 	colLabel = "label"
 	colCount = "n"
+	colEvent = "event"
 )
+
+// MaxEventsPerLink caps how many distinct event names one (label, day) keeps.
+// An event column that turns out to be unbounded (a URL, a user agent) would
+// otherwise bloat every snapshot; real funnels have a handful of steps.
+const MaxEventsPerLink = 16
 
 // Options configures a Source. APIToken, AccountID, App and SQL are required.
 type Options struct {
@@ -87,6 +103,10 @@ type Options struct {
 	App string
 	// SQL is the operator's query. See the package comment for its contract.
 	SQL string
+	// VisitEvent is the event name that also counts as the link's visit, for
+	// a query whose every row carries an event. Empty means only rows without
+	// an event are visits.
+	VisitEvent string
 
 	// BaseURL defaults to DefaultBaseURL; tests point it at httptest.
 	BaseURL string
@@ -102,11 +122,12 @@ type Source struct {
 	accountID string
 	app       string
 	// query is the operator's SQL with FORMAT JSON guaranteed at its end.
-	query    string
-	baseURL  string
-	interval time.Duration
-	client   *http.Client
-	log      *slog.Logger
+	query      string
+	visitEvent string
+	baseURL    string
+	interval   time.Duration
+	client     *http.Client
+	log        *slog.Logger
 	// now is swappable for tests.
 	now func() time.Time
 }
@@ -140,15 +161,16 @@ func New(opts Options, log *slog.Logger) (*Source, error) {
 	}
 
 	s := &Source{
-		token:     strings.TrimSpace(opts.APIToken),
-		accountID: strings.TrimSpace(opts.AccountID),
-		app:       strings.TrimSpace(opts.App),
-		query:     query,
-		baseURL:   strings.TrimRight(opts.BaseURL, "/"),
-		interval:  opts.PollInterval,
-		client:    opts.HTTPClient,
-		log:       log,
-		now:       time.Now,
+		token:      strings.TrimSpace(opts.APIToken),
+		accountID:  strings.TrimSpace(opts.AccountID),
+		app:        strings.TrimSpace(opts.App),
+		query:      query,
+		visitEvent: strings.ToLower(strings.TrimSpace(opts.VisitEvent)),
+		baseURL:    strings.TrimRight(opts.BaseURL, "/"),
+		interval:   opts.PollInterval,
+		client:     opts.HTTPClient,
+		log:        log,
+		now:        time.Now,
 	}
 	if s.baseURL == "" {
 		s.baseURL = DefaultBaseURL
@@ -305,12 +327,23 @@ func (s *Source) Poll(ctx context.Context, state []byte) ([]core.Event, []byte, 
 		s.log.Warn("cloudflareanalytics: result truncated; narrow the query's window or labels",
 			"max_rows", MaxRows, "dropped", stats.truncated)
 	}
+	if stats.eventsDropped > 0 {
+		s.log.Warn("cloudflareanalytics: too many distinct event names for one link and day; is the event column a short step name?",
+			"max_events", MaxEventsPerLink, "dropped", stats.eventsDropped)
+	}
 	return events, state, nil
 }
 
 type rowStats struct {
-	skipped   int
-	truncated int
+	skipped       int
+	truncated     int
+	eventsDropped int
+}
+
+// linkCount is one (label, day) while rows are being folded.
+type linkCount struct {
+	visits float64
+	events map[string]float64
 }
 
 type linkDay struct{ label, day string }
@@ -327,7 +360,7 @@ func (s *Source) events(res Result, observed time.Time) ([]core.Event, rowStats)
 	// Rows are summed per (label, day) rather than trusted to be unique: a
 	// query that forgot a GROUP BY term would otherwise emit two snapshots
 	// under the same key and the reader would keep whichever came last.
-	counts := map[linkDay]float64{}
+	counts := map[linkDay]*linkCount{}
 	var order []linkDay
 	for _, row := range rows {
 		label := strings.TrimSpace(stringValue(row[colLabel]))
@@ -338,17 +371,45 @@ func (s *Source) events(res Result, observed time.Time) ([]core.Event, rowStats)
 			continue
 		}
 		k := linkDay{label, day}
-		if _, seen := counts[k]; !seen {
+		c, seen := counts[k]
+		if !seen {
+			c = &linkCount{}
+			counts[k] = c
 			order = append(order, k)
 		}
-		counts[k] += n
+		// Event names are compared and stored in lower case, so "Tap" and
+		// "tap" from two code paths are one step.
+		event := strings.ToLower(strings.TrimSpace(stringValue(row[colEvent])))
+		if event == "" {
+			c.visits += n
+			continue
+		}
+		if event == s.visitEvent {
+			c.visits += n
+		}
+		if _, have := c.events[event]; !have && len(c.events) >= MaxEventsPerLink {
+			st.eventsDropped++
+			continue
+		}
+		if c.events == nil {
+			c.events = map[string]float64{}
+		}
+		c.events[event] += n
 	}
 
 	events := make([]core.Event, 0, len(order))
 	for _, k := range order {
-		visits := int(math.Round(counts[k]))
+		c := counts[k]
+		visits := int(math.Round(c.visits))
+		var named map[string]int
+		if len(c.events) > 0 {
+			named = make(map[string]int, len(c.events))
+			for name, n := range c.events {
+				named[name] = int(math.Round(n))
+			}
+		}
 		d, _ := time.ParseInLocation(core.DayLayout, k.day, time.UTC)
-		payload, _ := json.Marshal(core.LinkDay{Label: k.label, Visits: visits})
+		payload, _ := json.Marshal(core.LinkDay{Label: k.label, Visits: visits, Events: named})
 		events = append(events, core.Event{
 			ID:         core.NewIDAt(d),
 			Source:     Name,
@@ -357,7 +418,7 @@ func (s *Source) events(res Result, observed time.Time) ([]core.Event, rowStats)
 			OccurredAt: d,
 			ObservedAt: observed,
 			Day:        k.day,
-			DedupeKey:  core.FunnelSnapshotKey(Name, core.KindLinkDay, k.label, k.day, fingerprint(visits)),
+			DedupeKey:  core.FunnelSnapshotKey(Name, core.KindLinkDay, k.label, k.day, fingerprint(visits, named)),
 			// Funnel snapshots are traffic, not income or customers: never
 			// ledger, never a drop, no amount or quantity (core/funnel.go).
 			IsLedger: false,
@@ -368,10 +429,21 @@ func (s *Source) events(res Result, observed time.Time) ([]core.Event, rowStats)
 	return events, st
 }
 
-// fingerprint is a short hash of the rounded count, so the dedupe key changes
-// exactly when the number a reader would see changes.
-func fingerprint(visits int) string {
-	sum := sha256.Sum256([]byte(strconv.Itoa(visits)))
+// fingerprint is a short hash of the rounded counts, so the dedupe key changes
+// exactly when a number a reader would see changes. With no events it is the
+// hash of the visit count alone, as it was before events existed, so adding
+// the column to a query does not re-store days that did not change.
+func fingerprint(visits int, events map[string]int) string {
+	text := strconv.Itoa(visits)
+	names := make([]string, 0, len(events))
+	for name := range events {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		text += "|" + name + "=" + strconv.Itoa(events[name])
+	}
+	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:4])
 }
 

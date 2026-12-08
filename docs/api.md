@@ -171,11 +171,11 @@ Every read endpoint accepts `?app=<product>` to scope results to one canonical p
 | Endpoint | Query parameters | Notes |
 |---|---|---|
 | `GET /api/report` | `range=7d\|30d\|90d\|365d` (default `30d`), `reviews_range=30d\|90d\|1y\|all` (default `90d`), `funnel_days=1..90` (default `14`), `include_series=0\|1`, `app` | Single-call executive snapshot; omits daily series arrays by default for compact LLM context |
-| `GET /api/vault/summary` | `range=7d\|30d\|90d\|365d` (default `30d`), `app` | Settled ledger revenue, units, refunds, `prev_totals`, daily `series`, `by_source`, `by_app`, `by_country`, `subscriptions`, `realtime`, `scorecards` |
+| `GET /api/vault/summary` | `range=7d\|30d\|90d\|365d` (default `30d`), `app` | Settled ledger revenue, units, refunds, `prev_totals`, daily `series`, `by_source`, `by_app`, `by_country`, `subscriptions`, `realtime`, `scorecards` (always all-time, marked `window: "all_time"`, whatever `range` is; `free_purchases` is the no-charge part of `purchases`) |
 | `GET /api/hearth` | `app` | `audience` (per product & store, with `basis` and `superseded`), GitHub `downloads`, `countries`, `fleet`, `capital`, `era`, `recent` |
 | `GET /api/hearth/trend` | `metric=audience\|population\|settlements\|revenue\|fleet\|downloads\|country\|xp` (required), `range=7d\|30d\|90d\|ytd\|1y\|all`, `product`, `source`, `format`, `country`, `app` | Daily time series matching Hearth's counting rules |
 | `GET /api/reviews` | `range=30d\|90d\|1y\|all` (default `90d`), `source=appstore\|googleplay\|microsoftstore`, `stars=1..5\|low`, `limit=1..500` (default `200`), `app` | Rating averages, distribution, `by_app`, daily `trend`, and written `reviews` |
-| `GET /api/funnel` | `days=1..90` (default `14`), `app` | Acquisition funnel stages, `as_of` lag per stage, per-ad breakdown, and automated `notes` |
+| `GET /api/funnel` | `days=1..90` (default `14`), `app` | Acquisition funnel stages, `as_of` lag per stage, per-ad breakdown, per-link `links` with the site's own `link_events` (when the link source reports them), and automated `notes` |
 | `GET /api/recap` | `month=YYYY-MM` or `season=YYYY` (omit both for last complete month), `app` | Monthly or full-year summary + available `periods` |
 | `GET /api/codex` | `app` | Achievements, lifetime `totals`, and all-time `records` |
 | `GET /api/stats` | `app` | XP, totals by rarity/source, country count, chests waiting, badge counts, `apps` |

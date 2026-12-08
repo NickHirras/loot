@@ -41,6 +41,7 @@ func newCloudflareAnalytics(c config.CloudflareAnalytics, log *slog.Logger) (*cl
 		AccountID:    c.AccountID,
 		App:          c.App,
 		SQL:          c.SQL,
+		VisitEvent:   c.VisitEvent,
 		PollInterval: c.PollInterval,
 	}, log)
 }

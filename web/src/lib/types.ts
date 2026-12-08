@@ -283,9 +283,13 @@ export interface VaultRealtime {
 /** All-time per-app business summary, mirroring store.AppScorecard. */
 export interface AppScorecard {
   product: string
+  /** Always "all_time". */
+  window?: string
   active: number
   downloads: number
   purchases: number
+  /** The part of purchases with no charge (promo codes, free trials). */
+  free_purchases?: number
   refunds: number
   revenue_base: number
 }
@@ -1209,6 +1213,8 @@ export interface FunnelDay {
   conversions: number | null
   /** Counted by the operator's own redirector. */
   link_visits: number | null
+  /** The operator's own per-link event counts, by event name. */
+  link_events?: Record<string, number>
   /** The configured website event across all visitors, paid or not. */
   site_events: number | null
   /** From the stores, for every customer, not only the ones an ad sent. */
@@ -1235,6 +1241,8 @@ export interface FunnelAd {
   tracked: boolean
   /** null when no tracked link could be tied to this ad. */
   link_visits: number | null
+  /** The operator's own event counts for the link tied to this ad. */
+  link_events?: Record<string, number>
   /** Landing page views per day, aligned with FunnelReport.days. */
   series: number[]
 }

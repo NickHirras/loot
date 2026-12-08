@@ -237,8 +237,12 @@ type CloudflareAnalytics struct {
 	AccountID    string `yaml:"account_id"`
 	// App is the app the links lead to.
 	App string `yaml:"app"`
-	// SQL must return three columns: day, label and n.
-	SQL          string        `yaml:"sql"`
+	// SQL must return three columns: day, label and n. It may return a
+	// fourth, event.
+	SQL string `yaml:"sql"`
+	// VisitEvent names the event that is the visit itself, for a query whose
+	// every row carries an event ("view", say).
+	VisitEvent   string        `yaml:"visit_event"`
 	PollInterval time.Duration `yaml:"poll_interval"`
 }
 

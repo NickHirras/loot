@@ -120,6 +120,7 @@ func (s *Store) Funnel(ctx context.Context, from, to string, opts FunnelOptions)
 		SiteEvent:       opts.SiteEvent,
 		Days:            make([]core.FunnelDay, n),
 		Ads:             []core.FunnelAd{},
+		Links:           []core.FunnelLink{},
 		Notes:           []core.FunnelNote{},
 		AsOf:            map[string]string{},
 	}
@@ -346,8 +347,23 @@ func (s *Store) funnelLinks(ctx context.Context, from, to string, rep *core.Funn
 	}
 
 	totals := make([]int, len(rep.Days))
+	dayEvents := make([]map[string]int, len(rep.Days))
 	perAd := map[*funnelAdState]int{}
+	perAdEvents := map[*funnelAdState]map[string]int{}
+	links := map[string]*core.FunnelLink{}
 	matchCache := map[string][]*funnelAdState{}
+	addEvents := func(dst map[string]int, src map[string]int) map[string]int {
+		if len(src) == 0 {
+			return dst
+		}
+		if dst == nil {
+			dst = make(map[string]int, len(src))
+		}
+		for name, n := range src {
+			dst[name] += n
+		}
+		return dst
+	}
 	for _, r := range rows {
 		var p core.LinkDay
 		if err := json.Unmarshal(r.payload, &p); err != nil || p.Label == "" {
@@ -362,6 +378,7 @@ func (s *Store) funnelLinks(ctx context.Context, from, to string, rep *core.Funn
 				continue
 			}
 			totals[i] += p.Visits
+			dayEvents[i] = addEvents(dayEvents[i], p.Events)
 			continue
 		}
 		matches, ok := matchCache[p.Label]
@@ -382,24 +399,49 @@ func (s *Store) funnelLinks(ctx context.Context, from, to string, rep *core.Funn
 			continue
 		}
 		totals[i] += p.Visits
+		dayEvents[i] = addEvents(dayEvents[i], p.Events)
 		// A label two ads share cannot be split between them honestly, so it
 		// counts for the day and for neither ad.
 		if len(matches) == 1 {
 			perAd[matches[0]] += p.Visits
+			perAdEvents[matches[0]] = addEvents(perAdEvents[matches[0]], p.Events)
 		}
+		link, ok := links[p.Label]
+		if !ok {
+			link = &core.FunnelLink{Label: p.Label, AdIDs: []string{}}
+			for _, a := range matches {
+				link.AdIDs = appendUnique(link.AdIDs, a.ad.AdID)
+			}
+			links[p.Label] = link
+		}
+		link.Visits += p.Visits
+		link.Events = addEvents(link.Events, p.Events)
 	}
 
 	asOf := rep.AsOf["links"]
 	for i := range rep.Days {
 		if reported(rep.Days[i].Day, asOf) {
 			rep.Days[i].LinkVisits = ptr(totals[i])
+			rep.Days[i].LinkEvents = dayEvents[i]
 		}
 	}
 	for i, a := range ads {
 		if n, ok := perAd[a]; ok {
 			rep.Ads[i].LinkVisits = ptr(n)
+			rep.Ads[i].LinkEvents = perAdEvents[a]
 		}
 	}
+	for _, link := range links {
+		rep.Links = append(rep.Links, *link)
+	}
+	// Busiest first, then by label, so the order is stable.
+	sort.Slice(rep.Links, func(i, j int) bool {
+		a, b := rep.Links[i], rep.Links[j]
+		if a.Visits != b.Visits {
+			return a.Visits > b.Visits
+		}
+		return a.Label < b.Label
+	})
 	return nil
 }
 
@@ -606,6 +648,12 @@ func funnelTotals(days []core.FunnelDay) core.FunnelDay {
 		addI(&t.LandingPageViews, d.LandingPageViews)
 		addI(&t.Conversions, d.Conversions)
 		addI(&t.LinkVisits, d.LinkVisits)
+		for name, n := range d.LinkEvents {
+			if t.LinkEvents == nil {
+				t.LinkEvents = map[string]int{}
+			}
+			t.LinkEvents[name] += n
+		}
 		addI(&t.SiteEvents, d.SiteEvents)
 		addI(&t.Installs, d.Installs)
 		addI(&t.Purchases, d.Purchases)

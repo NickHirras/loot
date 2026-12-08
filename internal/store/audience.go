@@ -64,22 +64,36 @@ type AssetDownloads struct {
 // ProductScorecard is the all-time business summary for one product:
 // lifetime store downloads/installs, paid purchases, refunds, and net revenue.
 type ProductScorecard struct {
-	Downloads   int     `json:"downloads"`
-	Purchases   int     `json:"purchases"`
-	Refunds     int     `json:"refunds"`
-	RevenueBase float64 `json:"revenue_base"`
+	Downloads int `json:"downloads"`
+	Purchases int `json:"purchases"`
+	// FreePurchases is how many of Purchases cost the customer nothing: a
+	// promo code redeemed, a free trial started. They are purchases to the
+	// store, and they are not income.
+	FreePurchases int     `json:"free_purchases"`
+	Refunds       int     `json:"refunds"`
+	RevenueBase   float64 `json:"revenue_base"`
 }
 
 // AppScorecard is one row of the all-time per-app business summary shown in
 // the Vault: current active devices alongside lifetime store metrics.
 type AppScorecard struct {
-	Product     string  `json:"product"`
-	Active      int     `json:"active"`
-	Downloads   int     `json:"downloads"`
-	Purchases   int     `json:"purchases"`
-	Refunds     int     `json:"refunds"`
-	RevenueBase float64 `json:"revenue_base"`
+	Product string `json:"product"`
+	// Window is always "all_time". A scorecard sits next to numbers for a
+	// trailing range, and a reader of the JSON alone cannot otherwise tell
+	// that this row is not for that range.
+	Window    string `json:"window"`
+	Active    int    `json:"active"`
+	Downloads int    `json:"downloads"`
+	Purchases int    `json:"purchases"`
+	// FreePurchases is the part of Purchases with no charge (promo codes,
+	// free trials).
+	FreePurchases int     `json:"free_purchases"`
+	Refunds       int     `json:"refunds"`
+	RevenueBase   float64 `json:"revenue_base"`
 }
+
+// ScorecardWindow is the only window a scorecard covers.
+const ScorecardWindow = "all_time"
 
 // ProductAudience is everything Loot knows about who has one product.
 type ProductAudience struct {
@@ -410,12 +424,13 @@ func (s *Store) installTotals(ctx context.Context) (map[[2]string]int, error) {
 }
 
 type ledgerProductRow struct {
-	Source       string
-	Product      string
-	AppDownloads int
-	Purchases    int
-	Refunds      int
-	RevenueBase  float64
+	Source        string
+	Product       string
+	AppDownloads  int
+	Purchases     int
+	FreePurchases int
+	Refunds       int
+	RevenueBase   float64
 }
 
 // productLedgerBySource aggregates all-time ledger counts per (source, product).
@@ -429,6 +444,7 @@ func (s *Store) productLedgerBySource(ctx context.Context) ([]ledgerProductRow, 
                COALESCE(NULLIF(e.product, ''), e.app) AS product,
                COALESCE(SUM(CASE WHEN e.kind IN ('download', 'sale') AND e.quantity > 0 THEN e.quantity ELSE 0 END), 0),
                COALESCE(SUM(CASE WHEN `+isPaidUnit+` THEN e.quantity ELSE 0 END), 0),
+               COALESCE(SUM(CASE WHEN `+isPaidUnit+` AND COALESCE(e.amount_base, 0) = 0 THEN e.quantity ELSE 0 END), 0),
                COALESCE(SUM(CASE WHEN `+isRefund+` THEN ABS(e.quantity) ELSE 0 END), 0),
                COALESCE(SUM(e.amount_base), 0)
         FROM events e
@@ -442,7 +458,7 @@ func (s *Store) productLedgerBySource(ctx context.Context) ([]ledgerProductRow, 
 	var out []ledgerProductRow
 	for rows.Next() {
 		var r ledgerProductRow
-		if err := rows.Scan(&r.Source, &r.Product, &r.AppDownloads, &r.Purchases, &r.Refunds, &r.RevenueBase); err != nil {
+		if err := rows.Scan(&r.Source, &r.Product, &r.AppDownloads, &r.Purchases, &r.FreePurchases, &r.Refunds, &r.RevenueBase); err != nil {
 			return nil, fmt.Errorf("scan product ledger: %w", err)
 		}
 		if r.Product == "" {
@@ -473,6 +489,7 @@ func buildScorecards(installs map[[2]string]int, ledger []ledgerProductRow) map[
 			sc.Downloads += r.AppDownloads
 		}
 		sc.Purchases += r.Purchases
+		sc.FreePurchases += r.FreePurchases
 		sc.Refunds += r.Refunds
 		sc.RevenueBase = round2(sc.RevenueBase + r.RevenueBase)
 		out[r.Product] = sc
@@ -519,12 +536,14 @@ func (s *Store) AppScorecards(ctx context.Context, today string) ([]AppScorecard
 	for p := range products {
 		sc := scMap[p]
 		row := AppScorecard{
-			Product:     p,
-			Active:      activeByProduct[p],
-			Downloads:   sc.Downloads,
-			Purchases:   sc.Purchases,
-			Refunds:     sc.Refunds,
-			RevenueBase: sc.RevenueBase,
+			Product:       p,
+			Window:        ScorecardWindow,
+			Active:        activeByProduct[p],
+			Downloads:     sc.Downloads,
+			Purchases:     sc.Purchases,
+			FreePurchases: sc.FreePurchases,
+			Refunds:       sc.Refunds,
+			RevenueBase:   sc.RevenueBase,
 		}
 		if row.Active == 0 && row.Downloads == 0 && row.Purchases == 0 && row.Refunds == 0 && row.RevenueBase == 0 {
 			continue

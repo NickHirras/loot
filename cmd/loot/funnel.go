@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -148,6 +149,12 @@ func trailingWeek(rep core.FunnelReport, last string) (core.FunnelDay, string, i
 		sum.LandingPageViews = addI(sum.LandingPageViews, d.LandingPageViews)
 		sum.Conversions = addI(sum.Conversions, d.Conversions)
 		sum.LinkVisits = addI(sum.LinkVisits, d.LinkVisits)
+		for name, n := range d.LinkEvents {
+			if sum.LinkEvents == nil {
+				sum.LinkEvents = map[string]int{}
+			}
+			sum.LinkEvents[name] += n
+		}
 		sum.SiteEvents = addI(sum.SiteEvents, d.SiteEvents)
 		sum.Installs = addI(sum.Installs, d.Installs)
 		sum.Purchases = addI(sum.Purchases, d.Purchases)
@@ -190,6 +197,16 @@ func printFunnelDay(w io.Writer, d core.FunnelDay, rep core.FunnelReport, label 
 	row(capitalize(label)+"s", d.Conversions, 1)
 	if rep.AsOf["links"] != "" {
 		row("Link visits", d.LinkVisits, 1)
+		// The site's own count of what those visitors did, in name order.
+		names := make([]string, 0, len(d.LinkEvents))
+		for name := range d.LinkEvents {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			n := d.LinkEvents[name]
+			row("  "+name+" (own count)", &n, 1)
+		}
 	}
 	if rep.SiteEvent != "" {
 		row(rep.SiteEvent+" (all visitors)", d.SiteEvents, 0)

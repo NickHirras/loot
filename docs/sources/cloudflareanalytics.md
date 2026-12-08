@@ -69,6 +69,45 @@ Things worth knowing:
   with a warning. If you hit it, your label is probably something unbounded
   (a full URL with query strings) rather than a slug.
 
+### Counting more than the visit: the `event` column
+
+If your site records what a visitor went on to do (the landing page loaded,
+the store button came on screen, the button was tapped) and tags each data
+point with the link it came from, the query can return a fourth column:
+
+| column | what it is |
+|---|---|
+| `event` | a short name for the step, such as `view`, `reach` or `tap` |
+
+A row with an empty `event` counts visits, as before. A row with an `event`
+counts that step for the link. The funnel then reports those counts per day,
+per ad and per link as `link_events`, next to the ad platform's own
+conversions. They are your site's count, so they include visitors the ad
+platform's pixel never saw.
+
+When *every* row carries an event, name the one that is the visit itself with
+`visit_event`, and one query fills both numbers:
+
+```yaml
+    visit_event: view
+    sql: |
+      SELECT toDate(timestamp) AS day, blob4 AS label, blob1 AS event,
+             SUM(_sample_interval) AS n
+      FROM site_events
+      WHERE timestamp > NOW() - INTERVAL '14' DAY
+        AND blob2 = '/get/' AND blob4 != ''
+      GROUP BY day, label, event
+```
+
+Event names are lower-cased. At most 16 distinct names are kept per link and
+day; the rest are dropped with a warning, since a column with more than that
+is probably not a step name.
+
+Counting visits on the landing page rather than at a redirect has one more
+use: it still works for an ad that links **straight to the page** with the
+label in its query string (`…/get/?src=spring-a`) and never passes through a
+redirector.
+
 ## 2. How a link is tied to an ad
 
 On the funnel page, a link's visits are credited to the ad whose destination
@@ -116,7 +155,8 @@ sources:
 ```
 
 `api_token` (or `api_token_path`, a file holding it), `account_id`, `app` and
-`sql` are all required. `poll_interval` defaults to `1h`. Prefer
+`sql` are all required. `poll_interval` defaults to `1h`. `visit_event` is
+optional (see [the `event` column](#counting-more-than-the-visit-the-event-column)). Prefer
 `api_token_path` or an environment variable to keeping the token in a config
 file in your repo; Loot never logs it.
 

@@ -402,7 +402,10 @@ func TestVaultSummaryIncludesAllTimeAppScorecards(t *testing.T) {
 		OccurredAt: time.Now().UTC(), ObservedAt: time.Now().UTC(),
 		Quantity: 7, Silent: true, DedupeKey: "gp:aud:1",
 	}
-	for _, ev := range []core.Event{dl, sale, ref, playAud} {
+	// A promo code redeemed: a sale to the store, at no charge.
+	promo := ledgerRow("appstore", "Nistis: Fasting Timer", "2026-01-20", "US", 1, 0, "as:promo1")
+	promo.Product = "Nistis"
+	for _, ev := range []core.Event{dl, sale, ref, promo, playAud} {
 		if _, err := st.InsertEvent(ctx, ev); err != nil {
 			t.Fatalf("insert: %v", err)
 		}
@@ -416,8 +419,11 @@ func TestVaultSummaryIncludesAllTimeAppScorecards(t *testing.T) {
 		t.Fatalf("scorecards = %+v, want 1 row", sum.Scorecards)
 	}
 	got := sum.Scorecards[0]
-	if got.Product != "Nistis" || got.Active != 7 || got.Downloads != 12 ||
-		got.Purchases != 2 || got.Refunds != 1 || got.RevenueBase != 9.99 {
-		t.Errorf("scorecard = %+v, want Nistis active=7 downloads=12 purchases=2 refunds=1 revenue=9.99", got)
+	if got.Product != "Nistis" || got.Active != 7 || got.Downloads != 13 ||
+		got.Purchases != 3 || got.FreePurchases != 1 || got.Refunds != 1 || got.RevenueBase != 9.99 {
+		t.Errorf("scorecard = %+v, want Nistis active=7 downloads=13 purchases=3 free=1 refunds=1 revenue=9.99", got)
+	}
+	if got.Window != "all_time" {
+		t.Errorf("scorecard window = %q, want all_time", got.Window)
 	}
 }
