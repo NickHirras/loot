@@ -15,10 +15,12 @@ import (
 	"github.com/nickhirras/loot/internal/sources/appstore"
 	"github.com/nickhirras/loot/internal/sources/cloudflareanalytics"
 	"github.com/nickhirras/loot/internal/sources/crash"
+	"github.com/nickhirras/loot/internal/sources/facebook"
 	"github.com/nickhirras/loot/internal/sources/flathub"
 	"github.com/nickhirras/loot/internal/sources/github"
 	"github.com/nickhirras/loot/internal/sources/googleanalytics"
 	"github.com/nickhirras/loot/internal/sources/googleplay"
+	"github.com/nickhirras/loot/internal/sources/instagram"
 	"github.com/nickhirras/loot/internal/sources/metaads"
 	"github.com/nickhirras/loot/internal/sources/microsoftstore"
 	"github.com/nickhirras/loot/internal/sources/playvitals"
@@ -148,6 +150,22 @@ func runCheck(args []string) error {
 	if cfg.Sources.X.Configured() {
 		src, err := newX(cfg.Sources.X, quiet)
 		c := candidate{name: xsource.Name, err: err, note: fmt.Sprintf("%d account(s)", len(cfg.Sources.X.Accounts))}
+		if err == nil {
+			c.source = src
+		}
+		candidates = append(candidates, c)
+	}
+	if cfg.InstagramConfigured() {
+		src, err := newInstagram(cfg, quiet)
+		c := candidate{name: instagram.Name, err: err, note: fmt.Sprintf("%d account(s)", len(cfg.Sources.Instagram.Accounts))}
+		if err == nil {
+			c.source = src
+		}
+		candidates = append(candidates, c)
+	}
+	if cfg.FacebookConfigured() {
+		src, err := newFacebook(cfg, quiet)
+		c := candidate{name: facebook.Name, err: err, note: fmt.Sprintf("%d page(s)", len(cfg.Sources.Facebook.Pages))}
 		if err == nil {
 			c.source = src
 		}

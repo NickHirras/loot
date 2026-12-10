@@ -232,3 +232,109 @@ func TestSocialSnapshotsAndPostsDedupeToLatest(t *testing.T) {
 		t.Fatalf("expected enabled=false for unrelated product scope")
 	}
 }
+
+func TestSocialMultiPlatformXAndInstagram(t *testing.T) {
+	ctx := context.Background()
+	st := openSocialTestStore(t)
+	t0 := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+
+	insert := func(ev core.Event) {
+		t.Helper()
+		if _, err := st.InsertEvent(ctx, ev); err != nil {
+			t.Fatalf("insert %s: %v", ev.DedupeKey, err)
+		}
+	}
+
+	// X account: 600 followers
+	insert(core.Event{
+		ID: core.NewIDAt(t0), Source: "x", Kind: core.KindSocialProfile,
+		App: "@nick", Product: "Brand", OccurredAt: t0, ObservedAt: t0,
+		Day: "2026-12-05", Quantity: 600, Silent: true,
+		DedupeKey: "x:social_profile:nick:2026-12-05:1",
+		Payload:   mustJSON(t, core.SocialProfile{Account: "@nick", Followers: 600, Following: 200, Posts: 50}),
+	})
+	// Instagram account: 1,200 followers (meets Gifts 500, below Subscriptions 10,000)
+	insert(core.Event{
+		ID: core.NewIDAt(t0.Add(time.Minute)), Source: "instagram", Kind: core.KindSocialProfile,
+		App: "@nick.ig", Product: "Brand", OccurredAt: t0, ObservedAt: t0,
+		Day: "2026-12-05", Quantity: 1200, Silent: true,
+		DedupeKey: "instagram:social_profile:nick.ig:2026-12-05:1",
+		Payload:   mustJSON(t, core.SocialProfile{Account: "@nick.ig", Followers: 1200, Following: 100, Posts: 30}),
+	})
+	// Facebook Page: 800 followers (meets Stars 500, below Subscriptions 10,000)
+	insert(core.Event{
+		ID: core.NewIDAt(t0.Add(90 * time.Second)), Source: "facebook", Kind: core.KindSocialProfile,
+		App: "@nick.fb", Product: "Brand", OccurredAt: t0, ObservedAt: t0,
+		Day: "2026-12-05", Quantity: 800, Silent: true,
+		DedupeKey: "facebook:social_profile:nick.fb:2026-12-05:1",
+		Payload:   mustJSON(t, core.SocialProfile{Account: "@nick.fb", Followers: 800}),
+	})
+	// Separate business/app Facebook Page scoped to a different product
+	insert(core.Event{
+		ID: core.NewIDAt(t0.Add(100 * time.Second)), Source: "facebook", Kind: core.KindSocialProfile,
+		App: "Macro Trainer", Product: "Macro Trainer", OccurredAt: t0, ObservedAt: t0,
+		Day: "2026-12-05", Quantity: 2500, Silent: true,
+		DedupeKey: "facebook:social_profile:mt:2026-12-05:1",
+		Payload:   mustJSON(t, core.SocialProfile{Account: "Macro Trainer", Followers: 2500}),
+	})
+	// Instagram Reel with views, saves, shares, likes, comments
+	insert(core.Event{
+		ID: core.NewIDAt(t0.Add(2 * time.Minute)), Source: "instagram", Kind: core.KindSocialPost,
+		App: "@nick.ig", Product: "Brand", OccurredAt: t0, ObservedAt: t0,
+		Day: "2026-12-05", Quantity: 22000, Silent: true,
+		DedupeKey: "instagram:social_post:ig1:2026-12-05:1",
+		Payload: mustJSON(t, core.SocialPost{
+			PostID:      "ig1",
+			Account:     "@nick.ig",
+			Text:        "Reel tour",
+			URL:         "https://www.instagram.com/reel/ig1/",
+			PublishedAt: t0,
+			Impressions: 22000,
+			Likes:       800,
+			Replies:     40,
+			Reposts:     60,
+			Bookmarks:   150,
+		}),
+	})
+
+	rep, err := st.Scoped("Brand").Social(ctx, "2026-12-05", "2026-12-05")
+	if err != nil {
+		t.Fatalf("social: %v", err)
+	}
+	if !rep.Enabled {
+		t.Fatalf("expected enabled=true")
+	}
+	if rep.Totals.Followers != 2600 || rep.Totals.Following != 300 || rep.Totals.LifetimePosts != 80 {
+		t.Fatalf("unexpected combined totals: %+v", rep.Totals)
+	}
+	if len(rep.Accounts) != 3 {
+		t.Fatalf("expected 3 accounts (facebook + instagram + x), got %d", len(rep.Accounts))
+	}
+	if rep.Accounts[0].Source != "facebook" || rep.Accounts[0].SourceName != "Facebook" {
+		t.Fatalf("unexpected first account: %+v", rep.Accounts[0])
+	}
+	if rep.Accounts[1].Source != "instagram" || rep.Accounts[1].SourceName != "Instagram" {
+		t.Fatalf("unexpected second account: %+v", rep.Accounts[1])
+	}
+	if len(rep.Goals) != 6 {
+		t.Fatalf("expected 6 goals (2 FB + 2 IG + 2 X), got %d: %+v", len(rep.Goals), rep.Goals)
+	}
+	if rep.Goals[0].Source != "facebook" || rep.Goals[0].Program != "Facebook Stars" || !rep.Goals[0].Met {
+		t.Fatalf("unexpected FB stars goal: %+v", rep.Goals[0])
+	}
+	if rep.Goals[2].Source != "instagram" || rep.Goals[2].Program != "Instagram Gifts" || !rep.Goals[2].Met {
+		t.Fatalf("unexpected IG gifts goal: %+v", rep.Goals[2])
+	}
+	if rep.Goals[3].Source != "instagram" || rep.Goals[3].Program != "Instagram Subscriptions" || rep.Goals[3].Met {
+		t.Fatalf("unexpected IG subscriptions goal: %+v", rep.Goals[3])
+	}
+
+	// Unscoped view combines Brand + Macro Trainer (4 accounts, 5,100 followers).
+	allRep, err := st.Social(ctx, "2026-12-05", "2026-12-05")
+	if err != nil {
+		t.Fatalf("all social: %v", err)
+	}
+	if allRep.Totals.Followers != 5100 || len(allRep.Accounts) != 4 {
+		t.Fatalf("unexpected unscoped totals: followers=%d accounts=%d", allRep.Totals.Followers, len(allRep.Accounts))
+	}
+}

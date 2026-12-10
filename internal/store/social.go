@@ -367,6 +367,16 @@ func socialGoalsFor(a core.SocialAccount) []core.SocialGoal {
 			makeGoal(a, "Creator Revenue Sharing", "followers", a.Followers, 500),
 			makeGoal(a, "Creator Revenue Sharing", "impressions_90d", a.Impressions90d, 5_000_000),
 		}
+	case "instagram":
+		return []core.SocialGoal{
+			makeGoal(a, "Instagram Gifts", "followers", a.Followers, 500),
+			makeGoal(a, "Instagram Subscriptions", "followers", a.Followers, 10_000),
+		}
+	case "facebook":
+		return []core.SocialGoal{
+			makeGoal(a, "Facebook Stars", "followers", a.Followers, 500),
+			makeGoal(a, "Facebook Subscriptions", "followers", a.Followers, 10_000),
+		}
 	default:
 		return nil
 	}

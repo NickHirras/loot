@@ -39,7 +39,7 @@ Loot is a single Go binary with an embedded Svelte dashboard and a SQLite databa
 
 ## Try it in 10 seconds (demo mode)
 
-Loot ships with a whole fictional business inside it. `--demo` fills a **separate** database with four months of plausible history for three invented apps (an App Store subscription business, a weather app that spikes at weekends, a Linux tide clock on Flathub) plus a personal-brand X account (`@mira_builds`), and then keeps emitting live events while you watch.
+Loot ships with a whole fictional business inside it. `--demo` fills a **separate** database with four months of plausible history for three invented apps (an App Store subscription business, a weather app that spikes at weekends, a Linux tide clock on Flathub) plus personal-brand X (`@mira_builds`), Instagram (`@mira.builds`), and Facebook (`@mirabuilds`) accounts, and then keeps emitting live events while you watch.
 
 ```bash
 docker run --rm -p 8080:8080 -e LOOT_DEMO=1 ghcr.io/nickhirras/loot:latest
@@ -412,7 +412,7 @@ Because the current month's file is still being rewritten and late rows genuinel
 
 The first poll reads `backfill_months` months (the current one and last, by default) and turns every settled day in them into a chest. That is roughly six weeks of history waiting to be opened, and it gives the "best day ever" rules a baseline to beat. Afterwards each poll re-lists the bucket but only downloads a file whose `md5Hash` has changed, so a quiet day costs two listings and nothing else.
 
-### More sources: Microsoft Store, Snapcraft, GitHub, X, generic webhook
+### More sources: Microsoft Store, Snapcraft, GitHub, X, Instagram, Facebook, generic webhook
 
 Each has its own guide with setup steps, config (YAML + env), what it emits, and caveats:
 
@@ -422,6 +422,8 @@ Each has its own guide with setup steps, config (YAML + env), what it emits, and
 | Snapcraft (Snap Store metrics, 6h) | [docs/sources/snapcraft.md](docs/sources/snapcraft.md) | weekly devices per snap, in total and per country (`audience` snapshots: settlements that can shrink), audience milestones |
 | GitHub (poll 10 min + `POST /hooks/github`) | [docs/sources/github.md](docs/sources/github.md) | stars, star milestones, forks, issues opened/closed ("a quest appears"), PRs, releases |
 | X / Twitter (API v2, 3h) | [docs/sources/x.md](docs/sources/x.md) | daily profile snapshots (followers, following, posts, listed), recent post metrics (impressions, bookmarks, engagements), follower milestones, breakout post drops, `social_day` chests |
+| Instagram (Graph API, 3h) | [docs/sources/instagram.md](docs/sources/instagram.md) | daily profile snapshots (followers, following, posts), recent post & Reel insights (views, saves, shares, likes, comments), follower milestones, breakout post drops, `social_day` chests |
+| Facebook Pages (Graph API, 3h) | [docs/sources/facebook.md](docs/sources/facebook.md) | daily Page follower snapshots, recent post performance (`post_media_view`, reactions, comments, shares), follower milestones, breakout post drops, `social_day` chests |
 | Generic webhook (`POST /hooks/webhook`) | [docs/sources/webhook.md](docs/sources/webhook.md) | anything: name your kind, rarity, title; batch posts; optional ledger amounts |
 | Play Vitals (Developer Reporting API, 6h) | [docs/sources/crashes.md](docs/sources/crashes.md) | daily crashes/ANRs per version (reuses the Play service account); feeds boss fights |
 | Sentry (`POST /hooks/sentry`) | [docs/sources/crashes.md](docs/sources/crashes.md) | issue created/regressed → crashes; resolved → slays the boss |

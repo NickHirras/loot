@@ -39,6 +39,8 @@ const (
 	sourceAppStore   = "appstore"
 	sourceMicrosoft  = "microsoftstore"
 	sourceX          = "x"
+	sourceInstagram  = "instagram"
+	sourceFacebook   = "facebook"
 	sourceLoot       = "loot"
 )
 
@@ -88,6 +90,14 @@ func For(ev core.Event) string {
 		if handle := xHandle(ev.App); handle != "" {
 			return "https://x.com/" + url.PathEscape(handle)
 		}
+	case sourceInstagram:
+		if handle := instagramHandle(ev.App); handle != "" {
+			return "https://www.instagram.com/" + url.PathEscape(handle) + "/"
+		}
+	case sourceFacebook:
+		if handle := facebookHandle(ev.App); handle != "" {
+			return "https://www.facebook.com/" + url.PathEscape(handle)
+		}
 	case sourceLoot:
 		return lootLink(ev.Kind)
 	}
@@ -134,12 +144,31 @@ func lootLink(kind string) string {
 }
 
 var (
-	xHandleRE = regexp.MustCompile(`^[A-Za-z0-9_]{1,32}$`)
+	xHandleRE         = regexp.MustCompile(`^[A-Za-z0-9_]{1,32}$`)
+	instagramHandleRE = regexp.MustCompile(`^[A-Za-z0-9._]{1,30}$`)
 )
 
 func xHandle(raw string) string {
 	h := strings.TrimPrefix(strings.TrimSpace(raw), "@")
 	if !xHandleRE.MatchString(h) {
+		return ""
+	}
+	return h
+}
+
+func instagramHandle(raw string) string {
+	h := strings.TrimPrefix(strings.TrimSpace(raw), "@")
+	if !instagramHandleRE.MatchString(h) || isDots(h) || strings.HasPrefix(h, ".") || strings.HasSuffix(h, ".") || strings.Contains(h, "..") {
+		return ""
+	}
+	return h
+}
+
+var facebookHandleRE = regexp.MustCompile(`^[A-Za-z0-9.]{1,50}$`)
+
+func facebookHandle(raw string) string {
+	h := strings.TrimPrefix(strings.TrimSpace(raw), "@")
+	if !facebookHandleRE.MatchString(h) || isDots(h) || strings.HasPrefix(h, ".") || strings.HasSuffix(h, ".") || strings.Contains(h, "..") {
 		return ""
 	}
 	return h

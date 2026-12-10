@@ -381,6 +381,9 @@ const SOURCE_NAMES: Record<string, string> = {
   flathub: 'Flathub',
   revenuecat: 'RevenueCat',
   github: 'GitHub',
+  x: 'X',
+  instagram: 'Instagram',
+  facebook: 'Facebook',
 }
 
 export function sourceName(source: string): string {

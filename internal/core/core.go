@@ -281,6 +281,8 @@ var sourceDisplayNames = map[string]string{
 	"metaads":             "Meta ads",
 	"cloudflareanalytics": "Cloudflare analytics",
 	"x":                   "X",
+	"instagram":           "Instagram",
+	"facebook":            "Facebook",
 	"loot":                "Loot",
 	"dev":                 "dev",
 }

@@ -161,7 +161,9 @@ type Sources struct {
 	// Active-user analytics (Firebase / GA4 Data API).
 	GoogleAnalytics GoogleAnalytics `yaml:"googleanalytics"`
 	// Personal brand & social platforms.
-	X X `yaml:"x"`
+	X         X         `yaml:"x"`
+	Instagram Instagram `yaml:"instagram"`
+	Facebook  Facebook  `yaml:"facebook"`
 }
 
 // GoogleAnalytics configures the Google Analytics 4 (Firebase Analytics) Data
@@ -282,6 +284,154 @@ type X struct {
 // Configured reports whether the X source has enough to start.
 func (x X) Configured() bool {
 	return (x.BearerToken != "" || x.BearerTokenPath != "") && len(x.Accounts) > 0
+}
+
+// SocialTarget is one account or page entry under sources.instagram.accounts
+// or sources.facebook.pages. In YAML it can be written as a plain string
+// ("17841400123456789" or "me") or as a mapping with per-account credentials
+// so personal and business accounts with different tokens live side by side.
+type SocialTarget struct {
+	ID              string `yaml:"id"`
+	AccessToken     string `yaml:"access_token,omitempty"`
+	AccessTokenPath string `yaml:"access_token_path,omitempty"`
+	BaseURL         string `yaml:"base_url,omitempty"`
+}
+
+// UnmarshalYAML accepts either a bare scalar ID or a full SocialTarget mapping.
+func (t *SocialTarget) UnmarshalYAML(value *yaml.Node) error {
+	if value.Kind == yaml.ScalarNode {
+		var s string
+		if err := value.Decode(&s); err != nil {
+			return err
+		}
+		t.ID = strings.TrimSpace(s)
+		return nil
+	}
+	type plain SocialTarget
+	var p plain
+	if err := value.Decode(&p); err != nil {
+		return err
+	}
+	*t = SocialTarget(p)
+	t.ID = strings.TrimSpace(t.ID)
+	t.AccessToken = strings.TrimSpace(t.AccessToken)
+	t.AccessTokenPath = strings.TrimSpace(t.AccessTokenPath)
+	t.BaseURL = strings.TrimSpace(t.BaseURL)
+	return nil
+}
+
+// HasOwnToken reports whether this target specifies its own access token.
+func (t SocialTarget) HasOwnToken() bool {
+	return strings.TrimSpace(t.AccessToken) != "" || strings.TrimSpace(t.AccessTokenPath) != ""
+}
+
+// Instagram configures the Instagram Graph API personal-brand source: profile
+// counts (followers, following, posts) and recent posts/Reels performance
+// (views, saves, likes, comments, shares). See docs/sources/instagram.md.
+type Instagram struct {
+	// AccessToken is the default Meta Business System User / Page token
+	// (graph.facebook.com) or Instagram Login token starting with "IG"
+	// (graph.instagram.com). Prefer AccessTokenPath so the secret stays out of
+	// loot.yaml. When both AccessToken and AccessTokenPath are empty, Loot
+	// falls back to sources.metaads.access_token(_path) so one Meta Business
+	// system user token can serve Meta Ads, Instagram, and Facebook together.
+	// Individual entries in Accounts may also set their own token.
+	AccessToken     string `yaml:"access_token"`
+	AccessTokenPath string `yaml:"access_token_path"`
+	// Accounts lists the Instagram Professional Accounts to watch: either bare
+	// numeric Account IDs / "me", or objects with per-account access_token(_path).
+	Accounts []SocialTarget `yaml:"accounts"`
+	// APIVersion pins the Graph API version (e.g. "v27.0"). Empty uses the
+	// source's default.
+	APIVersion string `yaml:"api_version"`
+	// BaseURL optionally overrides the Graph API host. Empty picks
+	// graph.instagram.com for "IG"-prefixed tokens and graph.facebook.com
+	// otherwise.
+	BaseURL string `yaml:"base_url"`
+	// TrackPosts controls whether recent posts/Reels metrics (views, saves,
+	// shares, breakouts) are fetched alongside profile counts. Defaults to true.
+	TrackPosts *bool `yaml:"track_posts"`
+	// PostWindowDays is how many trailing days of posts to refresh on each poll.
+	// Defaults to 14.
+	PostWindowDays int `yaml:"post_window_days"`
+	// MaxPostsPerPoll caps how many posts are fetched per account per poll
+	// (1..100, default 25).
+	MaxPostsPerPoll int `yaml:"max_posts_per_poll"`
+	// BreakoutImpressions and BreakoutBookmarks set the thresholds for minting
+	// a post_breakout drop (views and saves). Zero uses the defaults (10,000 / 50).
+	BreakoutImpressions int           `yaml:"breakout_impressions"`
+	BreakoutBookmarks   int           `yaml:"breakout_bookmarks"`
+	PollInterval        time.Duration `yaml:"poll_interval"`
+}
+
+// Configured reports whether the Instagram source itself has credentials and
+// accounts configured. Use Config.InstagramConfigured to also allow reusing
+// sources.metaads's access token.
+func (ig Instagram) Configured() bool {
+	if len(ig.Accounts) == 0 {
+		return false
+	}
+	if ig.AccessToken != "" || ig.AccessTokenPath != "" {
+		return true
+	}
+	for _, a := range ig.Accounts {
+		if a.HasOwnToken() {
+			return true
+		}
+	}
+	return false
+}
+
+// Facebook configures the Facebook Pages Graph API personal-brand source:
+// Page follower counts and recent published posts' performance (views via
+// post_media_view, reactions, comments, shares). See docs/sources/facebook.md.
+type Facebook struct {
+	// AccessToken is the default Meta Business System User token (Loot resolves
+	// per-Page tokens via /me/accounts automatically) or Page Access Token.
+	// Prefer AccessTokenPath so the secret stays out of loot.yaml. When empty,
+	// falls back to sources.metaads.access_token(_path). Individual entries in
+	// Pages may also set their own token.
+	AccessToken     string `yaml:"access_token"`
+	AccessTokenPath string `yaml:"access_token_path"`
+	// Pages lists the Facebook Pages to watch: either bare numeric Page IDs or
+	// objects with per-page access_token(_path).
+	Pages []SocialTarget `yaml:"pages"`
+	// APIVersion pins the Graph API version (e.g. "v27.0"). Empty uses the
+	// source's default.
+	APIVersion string `yaml:"api_version"`
+	// BaseURL optionally overrides graph.facebook.com.
+	BaseURL string `yaml:"base_url"`
+	// TrackPosts controls whether recent published posts and their views are
+	// fetched alongside Page follower counts. Defaults to true.
+	TrackPosts *bool `yaml:"track_posts"`
+	// PostWindowDays is how many trailing days of posts to refresh on each poll.
+	// Defaults to 14.
+	PostWindowDays int `yaml:"post_window_days"`
+	// MaxPostsPerPoll caps how many posts are fetched per Page per poll
+	// (1..100, default 25).
+	MaxPostsPerPoll int `yaml:"max_posts_per_poll"`
+	// BreakoutImpressions sets the views threshold for minting a post_breakout
+	// drop. Zero uses the default (10,000 views).
+	BreakoutImpressions int           `yaml:"breakout_impressions"`
+	PollInterval        time.Duration `yaml:"poll_interval"`
+}
+
+// Configured reports whether the Facebook source itself has credentials and
+// pages configured. Use Config.FacebookConfigured to also allow reusing
+// sources.metaads's access token.
+func (fb Facebook) Configured() bool {
+	if len(fb.Pages) == 0 {
+		return false
+	}
+	if fb.AccessToken != "" || fb.AccessTokenPath != "" {
+		return true
+	}
+	for _, p := range fb.Pages {
+		if p.HasOwnToken() {
+			return true
+		}
+	}
+	return false
 }
 
 // Secret returns the secret a source should use: the trimmed contents of path
@@ -814,6 +964,30 @@ func Load(path string, explicit bool) (Config, error) {
 			return cfg, fmt.Errorf("sources.x.bearer_token_path %s: %w", p, err)
 		}
 	}
+	if p := cfg.Sources.Instagram.AccessTokenPath; p != "" {
+		if _, err := os.Stat(p); err != nil {
+			return cfg, fmt.Errorf("sources.instagram.access_token_path %s: %w", p, err)
+		}
+	}
+	for _, a := range cfg.Sources.Instagram.Accounts {
+		if p := a.AccessTokenPath; p != "" {
+			if _, err := os.Stat(p); err != nil {
+				return cfg, fmt.Errorf("sources.instagram.accounts[%s].access_token_path %s: %w", a.ID, p, err)
+			}
+		}
+	}
+	if p := cfg.Sources.Facebook.AccessTokenPath; p != "" {
+		if _, err := os.Stat(p); err != nil {
+			return cfg, fmt.Errorf("sources.facebook.access_token_path %s: %w", p, err)
+		}
+	}
+	for _, pg := range cfg.Sources.Facebook.Pages {
+		if p := pg.AccessTokenPath; p != "" {
+			if _, err := os.Stat(p); err != nil {
+				return cfg, fmt.Errorf("sources.facebook.pages[%s].access_token_path %s: %w", pg.ID, p, err)
+			}
+		}
+	}
 	if p := cfg.Sources.RevenueCat.APIKeyPath; p != "" {
 		if _, err := os.Stat(p); err != nil {
 			return cfg, fmt.Errorf("sources.revenuecat.api_key_path %s: %w", p, err)
@@ -1082,6 +1256,89 @@ func applyEnv(cfg *Config) {
 			cfg.Sources.X.PollInterval = d
 		}
 	}
+	if v := os.Getenv("LOOT_INSTAGRAM_ACCESS_TOKEN"); v != "" {
+		cfg.Sources.Instagram.AccessToken = v
+	}
+	if v := os.Getenv("LOOT_INSTAGRAM_ACCESS_TOKEN_PATH"); v != "" {
+		cfg.Sources.Instagram.AccessTokenPath = v
+	}
+	if v := os.Getenv("LOOT_INSTAGRAM_ACCOUNTS"); v != "" {
+		cfg.Sources.Instagram.Accounts = splitSocialTargets(v)
+	}
+	if v := os.Getenv("LOOT_INSTAGRAM_API_VERSION"); v != "" {
+		cfg.Sources.Instagram.APIVersion = v
+	}
+	if v := os.Getenv("LOOT_INSTAGRAM_BASE_URL"); v != "" {
+		cfg.Sources.Instagram.BaseURL = v
+	}
+	if v := os.Getenv("LOOT_INSTAGRAM_TRACK_POSTS"); v != "" {
+		b := truthy(v)
+		cfg.Sources.Instagram.TrackPosts = &b
+	}
+	if v := os.Getenv("LOOT_INSTAGRAM_POST_WINDOW_DAYS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.Instagram.PostWindowDays = n
+		}
+	}
+	if v := os.Getenv("LOOT_INSTAGRAM_MAX_POSTS_PER_POLL"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.Instagram.MaxPostsPerPoll = n
+		}
+	}
+	if v := os.Getenv("LOOT_INSTAGRAM_BREAKOUT_IMPRESSIONS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.Instagram.BreakoutImpressions = n
+		}
+	}
+	if v := os.Getenv("LOOT_INSTAGRAM_BREAKOUT_BOOKMARKS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.Instagram.BreakoutBookmarks = n
+		}
+	}
+	if v := os.Getenv("LOOT_INSTAGRAM_POLL_INTERVAL"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			cfg.Sources.Instagram.PollInterval = d
+		}
+	}
+	if v := os.Getenv("LOOT_FACEBOOK_ACCESS_TOKEN"); v != "" {
+		cfg.Sources.Facebook.AccessToken = v
+	}
+	if v := os.Getenv("LOOT_FACEBOOK_ACCESS_TOKEN_PATH"); v != "" {
+		cfg.Sources.Facebook.AccessTokenPath = v
+	}
+	if v := os.Getenv("LOOT_FACEBOOK_PAGES"); v != "" {
+		cfg.Sources.Facebook.Pages = splitSocialTargets(v)
+	}
+	if v := os.Getenv("LOOT_FACEBOOK_API_VERSION"); v != "" {
+		cfg.Sources.Facebook.APIVersion = v
+	}
+	if v := os.Getenv("LOOT_FACEBOOK_BASE_URL"); v != "" {
+		cfg.Sources.Facebook.BaseURL = v
+	}
+	if v := os.Getenv("LOOT_FACEBOOK_TRACK_POSTS"); v != "" {
+		b := truthy(v)
+		cfg.Sources.Facebook.TrackPosts = &b
+	}
+	if v := os.Getenv("LOOT_FACEBOOK_POST_WINDOW_DAYS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.Facebook.PostWindowDays = n
+		}
+	}
+	if v := os.Getenv("LOOT_FACEBOOK_MAX_POSTS_PER_POLL"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.Facebook.MaxPostsPerPoll = n
+		}
+	}
+	if v := os.Getenv("LOOT_FACEBOOK_BREAKOUT_IMPRESSIONS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.Facebook.BreakoutImpressions = n
+		}
+	}
+	if v := os.Getenv("LOOT_FACEBOOK_POLL_INTERVAL"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			cfg.Sources.Facebook.PollInterval = d
+		}
+	}
 	if v := os.Getenv("LOOT_AUTH_USERNAME"); v != "" {
 		cfg.Auth.Username = v
 	}
@@ -1123,6 +1380,15 @@ func splitList(v string) []string {
 		if item = strings.TrimSpace(item); item != "" {
 			out = append(out, item)
 		}
+	}
+	return out
+}
+
+func splitSocialTargets(v string) []SocialTarget {
+	items := splitList(v)
+	out := make([]SocialTarget, 0, len(items))
+	for _, id := range items {
+		out = append(out, SocialTarget{ID: id})
 	}
 	return out
 }
@@ -1272,6 +1538,54 @@ func (c Config) RevenueCatPollingConfigured() bool {
 	rc := c.Sources.RevenueCat
 	return (strings.TrimSpace(rc.APIKey) != "" || strings.TrimSpace(rc.APIKeyPath) != "") &&
 		len(rc.Projects) > 0
+}
+
+// InstagramAccessToken returns the default (inline, path) credential pair
+// Instagram should use: its own when set, otherwise MetaAds's so one Meta
+// Business system user token can serve Meta Ads, Instagram, and Facebook.
+func (c Config) InstagramAccessToken() (inline, path string) {
+	ig := c.Sources.Instagram
+	if strings.TrimSpace(ig.AccessToken) != "" || strings.TrimSpace(ig.AccessTokenPath) != "" {
+		return ig.AccessToken, ig.AccessTokenPath
+	}
+	return c.Sources.MetaAds.AccessToken, c.Sources.MetaAds.AccessTokenPath
+}
+
+// InstagramConfigured reports whether the Instagram source has at least one
+// account and an access token (its own, a per-account token, or MetaAds's).
+func (c Config) InstagramConfigured() bool {
+	if len(c.Sources.Instagram.Accounts) == 0 {
+		return false
+	}
+	if c.Sources.Instagram.Configured() {
+		return true
+	}
+	inline, path := c.InstagramAccessToken()
+	return strings.TrimSpace(inline) != "" || strings.TrimSpace(path) != ""
+}
+
+// FacebookAccessToken returns the default (inline, path) credential pair
+// Facebook should use: its own when set, otherwise MetaAds's so one Meta
+// Business system user token can serve Meta Ads, Instagram, and Facebook.
+func (c Config) FacebookAccessToken() (inline, path string) {
+	fb := c.Sources.Facebook
+	if strings.TrimSpace(fb.AccessToken) != "" || strings.TrimSpace(fb.AccessTokenPath) != "" {
+		return fb.AccessToken, fb.AccessTokenPath
+	}
+	return c.Sources.MetaAds.AccessToken, c.Sources.MetaAds.AccessTokenPath
+}
+
+// FacebookConfigured reports whether the Facebook source has at least one
+// Page and an access token (its own, a per-page token, or MetaAds's).
+func (c Config) FacebookConfigured() bool {
+	if len(c.Sources.Facebook.Pages) == 0 {
+		return false
+	}
+	if c.Sources.Facebook.Configured() {
+		return true
+	}
+	inline, path := c.FacebookAccessToken()
+	return strings.TrimSpace(inline) != "" || strings.TrimSpace(path) != ""
 }
 
 // ChestAutoOpenAfterHours returns the auto-open delay in hours, or 0 for never.

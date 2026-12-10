@@ -426,6 +426,24 @@ func runServe(args []string) error {
 			log.Info("x source configured", "accounts", cfg.Sources.X.Accounts)
 		}
 	}
+	if !cfg.Demo.Enabled && cfg.InstagramConfigured() {
+		src, err := newInstagram(cfg, log)
+		if err != nil {
+			log.Warn("instagram source unavailable", "error", err)
+		} else {
+			sources = append(sources, src)
+			log.Info("instagram source configured", "accounts", socialTargetIDs(cfg.Sources.Instagram.Accounts))
+		}
+	}
+	if !cfg.Demo.Enabled && cfg.FacebookConfigured() {
+		src, err := newFacebook(cfg, log)
+		if err != nil {
+			log.Warn("facebook source unavailable", "error", err)
+		} else {
+			sources = append(sources, src)
+			log.Info("facebook source configured", "pages", socialTargetIDs(cfg.Sources.Facebook.Pages))
+		}
+	}
 	if !cfg.Demo.Enabled && cfg.Sources.Sentry.Enabled {
 		src, err := sentry.New(cfg.Sources.Sentry, log)
 		if err != nil {

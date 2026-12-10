@@ -390,7 +390,7 @@
   "brand_col_post": "Post",
   "brand_col_replies": "Replies",
   "brand_col_reposts": "Reposts",
-  "brand_empty_body": "Configure a social source such as X under sources.x in loot.yaml to track followers, impressions, breakout posts and monetization progress.",
+  "brand_empty_body": "Configure a social source such as X (sources.x), Instagram (sources.instagram), or Facebook (sources.facebook) in loot.yaml to track followers, impressions, breakout posts and monetization progress.",
   "brand_empty_title": "No brand sources yet",
   "brand_goal_followers": "Followers",
   "brand_goal_impressions_90d": "90-day impressions",

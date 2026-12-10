@@ -512,3 +512,101 @@ apps:
 		t.Errorf("app_override = %q, want explicit sources.revenuecat.apps to win", apps["app_override"])
 	}
 }
+
+func TestInstagramConfigAndMetaAdsTokenFallback(t *testing.T) {
+	cfg := config.Default()
+	cfg.Sources.Instagram.Accounts = []config.SocialTarget{{ID: "17841400123456789"}}
+	if cfg.InstagramConfigured() {
+		t.Error("configured without any access token")
+	}
+
+	// Falls back to MetaAds token when Instagram omits its own.
+	cfg.Sources.MetaAds.AccessToken = "EAA-shared-system-user"
+	if !cfg.InstagramConfigured() {
+		t.Error("not configured when MetaAds token is available")
+	}
+	if inline, _ := cfg.InstagramAccessToken(); inline != "EAA-shared-system-user" {
+		t.Errorf("fallback token = %q, want MetaAds token", inline)
+	}
+
+	// Explicit Instagram token wins over MetaAds.
+	cfg.Sources.Instagram.AccessToken = "IGAA-dedicated"
+	if inline, _ := cfg.InstagramAccessToken(); inline != "IGAA-dedicated" {
+		t.Errorf("explicit token = %q, want IGAA-dedicated", inline)
+	}
+}
+
+func TestSocialTargetsMixedYAML(t *testing.T) {
+	path := writeConfig(t, `
+sources:
+  instagram:
+    access_token: EAA-business-default
+    accounts:
+      - "17841400111111111"
+      - id: "me"
+        access_token: IGAA-personal-token
+  facebook:
+    access_token: EAA-business-default
+    pages:
+      - "102938475611111"
+      - id: "102938475622222"
+        access_token: EAA-personal-page-token
+`)
+	cfg, err := config.Load(path, true)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if !cfg.InstagramConfigured() || len(cfg.Sources.Instagram.Accounts) != 2 {
+		t.Fatalf("unexpected instagram accounts: %+v", cfg.Sources.Instagram.Accounts)
+	}
+	if cfg.Sources.Instagram.Accounts[0].ID != "17841400111111111" || cfg.Sources.Instagram.Accounts[0].HasOwnToken() {
+		t.Errorf("account 0 unexpected: %+v", cfg.Sources.Instagram.Accounts[0])
+	}
+	if cfg.Sources.Instagram.Accounts[1].ID != "me" || cfg.Sources.Instagram.Accounts[1].AccessToken != "IGAA-personal-token" {
+		t.Errorf("account 1 unexpected: %+v", cfg.Sources.Instagram.Accounts[1])
+	}
+	if !cfg.FacebookConfigured() || len(cfg.Sources.Facebook.Pages) != 2 {
+		t.Fatalf("unexpected facebook pages: %+v", cfg.Sources.Facebook.Pages)
+	}
+	if cfg.Sources.Facebook.Pages[1].ID != "102938475622222" || cfg.Sources.Facebook.Pages[1].AccessToken != "EAA-personal-page-token" {
+		t.Errorf("page 1 unexpected: %+v", cfg.Sources.Facebook.Pages[1])
+	}
+}
+
+func TestInstagramAndFacebookEnvOverrides(t *testing.T) {
+	t.Setenv("LOOT_INSTAGRAM_ACCESS_TOKEN", "IGAA-env-token")
+	t.Setenv("LOOT_INSTAGRAM_ACCOUNTS", "me, 17841400123456789")
+	t.Setenv("LOOT_INSTAGRAM_API_VERSION", "v27.0")
+	t.Setenv("LOOT_INSTAGRAM_TRACK_POSTS", "false")
+	t.Setenv("LOOT_INSTAGRAM_POST_WINDOW_DAYS", "21")
+	t.Setenv("LOOT_INSTAGRAM_MAX_POSTS_PER_POLL", "40")
+	t.Setenv("LOOT_INSTAGRAM_BREAKOUT_IMPRESSIONS", "25000")
+	t.Setenv("LOOT_INSTAGRAM_BREAKOUT_BOOKMARKS", "100")
+	t.Setenv("LOOT_INSTAGRAM_POLL_INTERVAL", "2h")
+	t.Setenv("LOOT_FACEBOOK_ACCESS_TOKEN", "EAA-fb-env")
+	t.Setenv("LOOT_FACEBOOK_PAGES", "1001, 1002")
+	t.Setenv("LOOT_FACEBOOK_BREAKOUT_IMPRESSIONS", "15000")
+	t.Setenv("LOOT_FACEBOOK_POLL_INTERVAL", "4h")
+
+	cfg, err := config.Load("", false)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	ig := cfg.Sources.Instagram
+	if ig.AccessToken != "IGAA-env-token" || len(ig.Accounts) != 2 || ig.Accounts[0].ID != "me" || ig.Accounts[1].ID != "17841400123456789" {
+		t.Fatalf("unexpected instagram env config: %+v", ig)
+	}
+	if ig.TrackPosts == nil || *ig.TrackPosts {
+		t.Errorf("track_posts = %v, want false", ig.TrackPosts)
+	}
+	if ig.PostWindowDays != 21 || ig.MaxPostsPerPoll != 40 || ig.BreakoutImpressions != 25000 || ig.BreakoutBookmarks != 100 || ig.PollInterval.String() != "2h0m0s" {
+		t.Errorf("unexpected instagram tuning fields: %+v", ig)
+	}
+	fb := cfg.Sources.Facebook
+	if fb.AccessToken != "EAA-fb-env" || len(fb.Pages) != 2 || fb.Pages[0].ID != "1001" || fb.Pages[1].ID != "1002" {
+		t.Fatalf("unexpected facebook env config: %+v", fb)
+	}
+	if fb.BreakoutImpressions != 15000 || fb.PollInterval.String() != "4h0m0s" {
+		t.Errorf("unexpected facebook tuning fields: %+v", fb)
+	}
+}

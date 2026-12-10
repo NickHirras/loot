@@ -35,7 +35,9 @@ func Products() config.Products {
 	out = append(out, config.Product{
 		Name: demoBrandProduct,
 		Match: map[string][]string{
-			"x": {demoXHandle},
+			"x":         {demoXHandle},
+			"instagram": {demoIGHandle},
+			"facebook":  {demoFBHandle},
 		},
 	})
 	return out

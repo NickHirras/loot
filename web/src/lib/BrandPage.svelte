@@ -172,12 +172,14 @@
       <StatTile
         label={m.brand_tile_posts()}
         value={integer(totals.posts_in_range)}
-        note={totals.breakout_posts > 0
-          ? m.brand_posts_note({
-              breakouts: integer(totals.breakout_posts),
-              total: integer(totals.lifetime_posts),
-            })
-          : m.brand_posts_note_plain({ total: integer(totals.lifetime_posts) })}
+        note={totals.lifetime_posts > 0
+          ? totals.breakout_posts > 0
+            ? m.brand_posts_note({
+                breakouts: integer(totals.breakout_posts),
+                total: integer(totals.lifetime_posts),
+              })
+            : m.brand_posts_note_plain({ total: integer(totals.lifetime_posts) })
+          : ''}
       />
     </div>
 
@@ -239,7 +241,9 @@
                 </div>
                 <div class="account-metrics mono">
                   <span><strong>{integer(acc.followers)}</strong> ({signedInt(acc.net_followers)})</span>
-                  <span class="dim">{integer(acc.following)} following · {ratioText(acc.follower_ratio)}×</span>
+                  {#if acc.following > 0}
+                    <span class="dim">{integer(acc.following)} following · {ratioText(acc.follower_ratio)}×</span>
+                  {/if}
                   {#if acc.listed > 0}
                     <span class="dim">{m.brand_listed_note({ count: integer(acc.listed) })}</span>
                   {/if}
@@ -254,7 +258,7 @@
         <div class="panel">
           <h3>{m.brand_goals_heading()}</h3>
           <ul class="goal-list">
-            {#each goals as goal (`${goal.source}:${goal.account}:${goal.metric}`)}
+            {#each goals as goal (`${goal.source}:${goal.account}:${goal.program}:${goal.metric}`)}
               <li class="goal-row">
                 <div class="goal-top">
                   <div class="goal-title">

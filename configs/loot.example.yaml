@@ -234,6 +234,44 @@ sources:
     breakout_bookmarks: 50          # ...or above this many bookmarks
     poll_interval: 3h
 
+  instagram:
+    # Personal brand metrics on Instagram (Graph API, Creator/Business accounts):
+    # polls profile counts (followers, following, posts) and recent posts/Reels
+    # insights (views, saves, shares, likes, comments). See docs/sources/instagram.md.
+    # Leave access_token(_path) empty to reuse sources.metaads's system user token.
+    access_token: ""                # default token (or set access_token_path)
+    access_token_path: ""
+    accounts: []
+    # - "17841400123456789"         # numeric IG Professional Account ID (uses default token)
+    # - id: "me"                    # personal account with its own Instagram Login token
+    #   access_token_path: "/etc/loot/instagram-personal-token"
+    # api_version: v27.0
+    # base_url: ""                  # auto per token: graph.instagram.com for IG* tokens, else graph.facebook.com
+    track_posts: true               # set false for profile counts only
+    post_window_days: 14            # trailing days of posts refreshed each poll
+    max_posts_per_poll: 25          # 1..100
+    breakout_impressions: 10000     # views threshold for post_breakout drops
+    breakout_bookmarks: 50          # saves threshold for post_breakout drops
+    poll_interval: 3h
+
+  facebook:
+    # Personal & business Facebook Pages (Graph API; Pages only, not personal profiles):
+    # polls Page follower counts and recent published posts (views via post_media_view,
+    # reactions, comments, shares). See docs/sources/facebook.md.
+    # Leave access_token(_path) empty to reuse sources.metaads's system user token.
+    access_token: ""                # default token (or set access_token_path)
+    access_token_path: ""
+    pages: []
+    # - "102938475611111"           # numeric Facebook Page ID (uses default token)
+    # - id: "102938475622222"       # separate Page with its own Page Access Token
+    #   access_token_path: "/etc/loot/facebook-page-token"
+    # api_version: v27.0
+    track_posts: true               # set false for follower counts only
+    post_window_days: 14            # trailing days of posts refreshed each poll
+    max_posts_per_poll: 25          # 1..100
+    breakout_impressions: 10000     # views threshold for post_breakout drops
+    poll_interval: 3h
+
   # ------------------------------------------------------------------ crashes
   # The three ways crashes reach Loot. A crash never makes a drop of its own —
   # instead, a crash cluster that breaks away from its own baseline becomes a

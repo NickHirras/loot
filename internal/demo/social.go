@@ -14,10 +14,16 @@ import (
 )
 
 const (
-	demoBrandProduct = "Personal Brand"
-	demoXHandle      = "@mira_builds"
-	demoXDisplayName = "Mira Chen"
-	demoXURL         = "https://x.com/mira_builds"
+	demoBrandProduct  = "Personal Brand"
+	demoXHandle       = "@mira_builds"
+	demoXDisplayName  = "Mira Chen"
+	demoXURL          = "https://x.com/mira_builds"
+	demoIGHandle      = "@mira.builds"
+	demoIGDisplayName = "Mira Chen"
+	demoIGURL         = "https://www.instagram.com/mira.builds/"
+	demoFBHandle      = "@mirabuilds"
+	demoFBDisplayName = "Mira Builds"
+	demoFBURL         = "https://www.facebook.com/mirabuilds"
 )
 
 var demoPostTexts = []string{
@@ -322,5 +328,475 @@ func (d *Demo) socialDay(ctx context.Context, pipe *pipeline.Pipeline, p dayPlan
 		}
 	}
 
+	return d.instagramSocialDay(ctx, pipe, p)
+}
+
+var demoIGPostTexts = []string{
+	"60-second Reel: how I turned boring app revenue spreadsheets into loot drops.",
+	"Desk setup & morning metrics check before writing a single line of Swift.",
+	"Before & after: cutting our onboarding from 6 screens down to 2.",
+	"Carousel: 5 indie app metrics worth checking once a day (and 5 to ignore).",
+	"Shipping Orbit Weather's new lock-screen widget — timelapse from Sketch to App Store.",
+	"Behind the scenes running three apps on a single $6 VPS with SQLite.",
+	"How a 3-day pricing test bumped annual revenue 31% without hurting trials.",
+	"Quick Reel: fixing a Pixel-only crash live with Android vitals boss fights.",
+	"Weekend build log: adding daily chests and sound effects to our dashboard.",
+	"Monthly indie revenue breakdown — honest numbers from month 8 of building in public.",
+}
+
+var demoIGBreakoutTexts = []string{
+	"Reel: I replaced 5 analytics dashboards with one self-hosted Go binary (full tour)",
+	"Reel: How cutting our onboarding in half doubled free-to-paid conversions",
+	"Carousel: Everything I learned growing 3 indie apps to $4k MRR solo",
+}
+
+func (d *Demo) igSocialRNG(index int) *rand.Rand {
+	h := fnv.New64a()
+	fmt.Fprintf(h, "%d:ig-social:%d", d.opts.Seed, index)
+	s1 := h.Sum64()
+	fmt.Fprintf(h, ":2")
+	s2 := h.Sum64()
+	return rand.New(rand.NewPCG(s1, s2))
+}
+
+func isDemoIGBreakoutDay(index, span int) bool {
+	if span < 12 {
+		return false
+	}
+	return index == span-9 || index == span-27 || index == span-61
+}
+
+func demoIGPostCountForDay(index, span int, rng *rand.Rand) int {
+	if isDemoIGBreakoutDay(index, span) {
+		return 1
+	}
+	if rng.Float64() < 0.42 {
+		return 1
+	}
+	return 0
+}
+
+func (d *Demo) igSocialStateAt(index, span int) (followers, following, posts int) {
+	if index < 0 {
+		return 140, 165, 38
+	}
+	f := 140.0
+	fg := 165.0
+	po := 38
+	for i := 0; i <= index; i++ {
+		rng := d.igSocialRNG(i)
+		prog := 0.0
+		if span > 1 {
+			prog = float64(i) / float64(span-1)
+		}
+		gain := 2.5 + 8.5*prog + rng.Float64()*4.0
+		if isDemoIGBreakoutDay(i, span) {
+			gain += 65 + rng.Float64()*40
+		}
+		f += gain
+		if rng.Float64() < 0.30 {
+			fg += 1
+		}
+		po += demoIGPostCountForDay(i, span, rng)
+	}
+	return int(math.Round(f)), int(math.Round(fg)), po
+}
+
+// instagramSocialDay generates one day of realistic Instagram personal-brand
+// history: daily profile snapshot, published Reels/posts with views, saves,
+// shares, likes & comments, follower milestones, breakout drops, and daily
+// chest summary.
+func (d *Demo) instagramSocialDay(ctx context.Context, pipe *pipeline.Pipeline, p dayPlan) error {
+	followers, following, totalPosts := d.igSocialStateAt(p.index, p.span)
+	prevFollowers, _, _ := d.igSocialStateAt(p.index-1, p.span)
+	netFollowers := followers - prevFollowers
+
+	rng := d.igSocialRNG(p.index)
+	_ = rng.Float64()
+	postCount := demoIGPostCountForDay(p.index, p.span, d.igSocialRNG(p.index+10_000))
+
+	// 1. Silent profile snapshot.
+	profile := core.SocialProfile{
+		Account:     demoIGHandle,
+		AccountID:   "demo-ig-1",
+		DisplayName: demoIGDisplayName,
+		URL:         demoIGURL,
+		Followers:   followers,
+		Following:   following,
+		Posts:       totalPosts,
+	}
+	profilePayload, err := json.Marshal(profile)
+	if err != nil {
+		return fmt.Errorf("demo: encode ig social profile: %w", err)
+	}
+	snapAt := p.day.Add(22*time.Hour + 15*time.Minute)
+	if err := d.ingest(ctx, pipe, core.Event{
+		ID:         core.NewIDAt(snapAt),
+		Source:     "instagram",
+		Kind:       core.KindSocialProfile,
+		App:        demoIGHandle,
+		OccurredAt: snapAt,
+		ObservedAt: snapAt,
+		Day:        p.date,
+		Quantity:   followers,
+		Silent:     true,
+		DedupeKey:  core.SocialSnapshotKey("instagram", core.KindSocialProfile, "mira.builds", p.date, followers, following, totalPosts),
+		Payload:    profilePayload,
+	}); err != nil {
+		return err
+	}
+
+	// 2. Follower milestones (skip day 0 baseline).
+	if p.index > 0 {
+		prevRung := core.SocialFollowerMilestone(prevFollowers)
+		for _, rung := range core.SocialFollowerMilestones {
+			if rung > prevRung && followers >= rung {
+				mp, _ := json.Marshal(map[string]any{
+					"account":   demoIGHandle,
+					"followers": followers,
+					"milestone": rung,
+					"url":       demoIGURL,
+				})
+				at := p.day.Add(18*time.Hour + 30*time.Minute)
+				if err := d.ingest(ctx, pipe, core.Event{
+					ID:         core.NewIDAt(at),
+					Source:     "instagram",
+					Kind:       core.KindFollowersMilestone,
+					App:        demoIGHandle,
+					OccurredAt: at,
+					ObservedAt: at,
+					Day:        p.date,
+					Quantity:   rung,
+					DedupeKey:  fmt.Sprintf("instagram:%s:mira.builds:%d", core.KindFollowersMilestone, rung),
+					Payload:    mp,
+				}); err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	// 3. Reels/posts published today + breakout drops.
+	var dayViews, dayEng, daySaves int
+	breakoutToday := isDemoIGBreakoutDay(p.index, p.span)
+	for i := 0; i < postCount; i++ {
+		pub := p.day.Add(time.Duration(13+i*4)*time.Hour + time.Duration(rng.IntN(45))*time.Minute)
+		postID := fmt.Sprintf("demo-ig-%s-%d", p.date, i+1)
+		isBreakout := breakoutToday && i == 0
+
+		var text string
+		var views, likes, comments, shares, saves int
+		if isBreakout {
+			text = demoIGBreakoutTexts[(p.index/11)%len(demoIGBreakoutTexts)]
+			views = 22_000 + rng.IntN(30_000)
+			likes = int(float64(views) * (0.035 + rng.Float64()*0.02))
+			comments = max(12, likes/18)
+			shares = max(15, likes/10)
+			saves = int(float64(views) * (0.008 + rng.Float64()*0.005))
+		} else {
+			text = demoIGPostTexts[(p.index*2+i)%len(demoIGPostTexts)]
+			scale := 0.55 + p.progress()*1.35
+			views = int((650 + float64(rng.IntN(2400))) * scale)
+			likes = max(6, int(float64(views)*(0.03+rng.Float64()*0.025)))
+			comments = max(1, likes/15)
+			shares = max(1, likes/14)
+			saves = max(2, int(float64(views)*(0.004+rng.Float64()*0.006)))
+		}
+
+		sp := core.SocialPost{
+			PostID:      postID,
+			Account:     demoIGHandle,
+			Text:        text,
+			URL:         fmt.Sprintf("https://www.instagram.com/reel/%s/", postID),
+			PublishedAt: pub,
+			Impressions: views,
+			Likes:       likes,
+			Replies:     comments,
+			Reposts:     shares,
+			Bookmarks:   saves,
+		}
+		postPayload, err := json.Marshal(sp)
+		if err != nil {
+			return fmt.Errorf("demo: encode ig social post: %w", err)
+		}
+
+		dayViews += views
+		daySaves += saves
+		dayEng += sp.Engagements()
+
+		if err := d.ingest(ctx, pipe, core.Event{
+			ID:         core.NewIDAt(pub),
+			Source:     "instagram",
+			Kind:       core.KindSocialPost,
+			App:        demoIGHandle,
+			OccurredAt: pub,
+			ObservedAt: pub,
+			Day:        p.date,
+			Quantity:   views,
+			Silent:     true,
+			DedupeKey:  core.SocialSnapshotKey("instagram", core.KindSocialPost, postID, p.date, views, likes, comments, shares, 0, saves),
+			Payload:    postPayload,
+		}); err != nil {
+			return err
+		}
+
+		if isBreakout && p.index > 0 {
+			dropAt := pub.Add(2 * time.Hour)
+			if err := d.ingest(ctx, pipe, core.Event{
+				ID:         core.NewIDAt(dropAt),
+				Source:     "instagram",
+				Kind:       core.KindPostBreakout,
+				App:        demoIGHandle,
+				OccurredAt: dropAt,
+				ObservedAt: dropAt,
+				Day:        p.date,
+				Quantity:   views,
+				DedupeKey:  fmt.Sprintf("instagram:%s:%s", core.KindPostBreakout, postID),
+				Payload:    postPayload,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+
+	// 4. Daily chest summary (skip day 0).
+	if p.index > 0 {
+		sum := core.SocialDaySummary{
+			Account:      demoIGHandle,
+			URL:          demoIGURL,
+			Followers:    followers,
+			NetFollowers: netFollowers,
+			Following:    following,
+			Posts:        postCount,
+			Impressions:  dayViews,
+			Engagements:  dayEng,
+			Bookmarks:    daySaves,
+		}
+		sumPayload, err := json.Marshal(sum)
+		if err != nil {
+			return fmt.Errorf("demo: encode ig social day summary: %w", err)
+		}
+		qty := max(netFollowers, 0)
+		at := p.day.Add(23*time.Hour + 50*time.Minute)
+		if err := d.ingest(ctx, pipe, core.Event{
+			ID:         core.NewIDAt(at),
+			Source:     "instagram",
+			Kind:       core.KindSocialDay,
+			App:        demoIGHandle,
+			OccurredAt: at,
+			ObservedAt: at,
+			Day:        p.date,
+			Quantity:   qty,
+			Chest:      true,
+			DedupeKey:  fmt.Sprintf("instagram:%s:mira.builds:%s", core.KindSocialDay, p.date),
+			Payload:    sumPayload,
+		}); err != nil {
+			return err
+		}
+	}
+
+	return d.facebookSocialDay(ctx, pipe, p)
+}
+
+var demoFBPostTexts = []string{
+	"New Lumen Notes update is live — faster sync and a cleaner daily review.",
+	"Behind the scenes of running three indie apps on one tiny self-hosted server.",
+	"Orbit Weather's new lock-screen widget just crossed 5,000 installs!",
+	"Monthly indie build log: what worked, what flopped, and what we're shipping next.",
+	"Tidewatch v2.4 adds offline tide tables for coastal kayakers.",
+	"Thank you to everyone who left a 5-star review this week — we read every single one.",
+}
+
+func (d *Demo) fbSocialRNG(index int) *rand.Rand {
+	h := fnv.New64a()
+	fmt.Fprintf(h, "%d:fb-social:%d", d.opts.Seed, index)
+	s1 := h.Sum64()
+	fmt.Fprintf(h, ":2")
+	s2 := h.Sum64()
+	return rand.New(rand.NewPCG(s1, s2))
+}
+
+func (d *Demo) fbSocialStateAt(index, span int) int {
+	if index < 0 {
+		return 110
+	}
+	f := 110.0
+	for i := 0; i <= index; i++ {
+		rng := d.fbSocialRNG(i)
+		prog := 0.0
+		if span > 1 {
+			prog = float64(i) / float64(span-1)
+		}
+		gain := 1.5 + 5.0*prog + rng.Float64()*2.5
+		if i == span-18 && span > 20 {
+			gain += 45 + rng.Float64()*20
+		}
+		f += gain
+	}
+	return int(math.Round(f))
+}
+
+func (d *Demo) facebookSocialDay(ctx context.Context, pipe *pipeline.Pipeline, p dayPlan) error {
+	followers := d.fbSocialStateAt(p.index, p.span)
+	prevFollowers := d.fbSocialStateAt(p.index-1, p.span)
+	netFollowers := followers - prevFollowers
+
+	rng := d.fbSocialRNG(p.index)
+	_ = rng.Float64()
+
+	profile := core.SocialProfile{
+		Account:     demoFBHandle,
+		AccountID:   "demo-fb-1",
+		DisplayName: demoFBDisplayName,
+		URL:         demoFBURL,
+		Followers:   followers,
+	}
+	profilePayload, err := json.Marshal(profile)
+	if err != nil {
+		return fmt.Errorf("demo: encode fb social profile: %w", err)
+	}
+	snapAt := p.day.Add(22*time.Hour + 30*time.Minute)
+	if err := d.ingest(ctx, pipe, core.Event{
+		ID:         core.NewIDAt(snapAt),
+		Source:     "facebook",
+		Kind:       core.KindSocialProfile,
+		App:        demoFBHandle,
+		OccurredAt: snapAt,
+		ObservedAt: snapAt,
+		Day:        p.date,
+		Quantity:   followers,
+		Silent:     true,
+		DedupeKey:  core.SocialSnapshotKey("facebook", core.KindSocialProfile, "mirabuilds", p.date, followers),
+		Payload:    profilePayload,
+	}); err != nil {
+		return err
+	}
+
+	if p.index > 0 {
+		prevRung := core.SocialFollowerMilestone(prevFollowers)
+		for _, rung := range core.SocialFollowerMilestones {
+			if rung > prevRung && followers >= rung {
+				mp, _ := json.Marshal(map[string]any{
+					"account":   demoFBHandle,
+					"followers": followers,
+					"milestone": rung,
+					"url":       demoFBURL,
+				})
+				at := p.day.Add(19 * time.Hour)
+				if err := d.ingest(ctx, pipe, core.Event{
+					ID:         core.NewIDAt(at),
+					Source:     "facebook",
+					Kind:       core.KindFollowersMilestone,
+					App:        demoFBHandle,
+					OccurredAt: at,
+					ObservedAt: at,
+					Day:        p.date,
+					Quantity:   rung,
+					DedupeKey:  fmt.Sprintf("facebook:%s:mirabuilds:%d", core.KindFollowersMilestone, rung),
+					Payload:    mp,
+				}); err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	var dayViews, dayEng, postCount int
+	isBreakout := p.span > 20 && p.index == p.span-18
+	if isBreakout || rng.Float64() < 0.28 {
+		postCount = 1
+		pub := p.day.Add(15*time.Hour + time.Duration(rng.IntN(45))*time.Minute)
+		postID := fmt.Sprintf("demo-fb-%s-1", p.date)
+		views := int((450 + float64(rng.IntN(1600))) * (0.5 + p.progress()*1.2))
+		if isBreakout {
+			views = 16_000 + rng.IntN(14_000)
+		}
+		likes := max(4, int(float64(views)*(0.025+rng.Float64()*0.02)))
+		comments := max(1, likes/12)
+		shares := max(1, likes/10)
+
+		sp := core.SocialPost{
+			PostID:      postID,
+			Account:     demoFBHandle,
+			Text:        demoFBPostTexts[p.index%len(demoFBPostTexts)],
+			URL:         fmt.Sprintf("%s/posts/%s", demoFBURL, postID),
+			PublishedAt: pub,
+			Impressions: views,
+			Likes:       likes,
+			Replies:     comments,
+			Reposts:     shares,
+		}
+		postPayload, err := json.Marshal(sp)
+		if err != nil {
+			return fmt.Errorf("demo: encode fb social post: %w", err)
+		}
+		dayViews = views
+		dayEng = sp.Engagements()
+
+		if err := d.ingest(ctx, pipe, core.Event{
+			ID:         core.NewIDAt(pub),
+			Source:     "facebook",
+			Kind:       core.KindSocialPost,
+			App:        demoFBHandle,
+			OccurredAt: pub,
+			ObservedAt: pub,
+			Day:        p.date,
+			Quantity:   views,
+			Silent:     true,
+			DedupeKey:  core.SocialSnapshotKey("facebook", core.KindSocialPost, postID, p.date, views, likes, comments, shares, 0, 0),
+			Payload:    postPayload,
+		}); err != nil {
+			return err
+		}
+		if isBreakout && p.index > 0 {
+			dropAt := pub.Add(2 * time.Hour)
+			if err := d.ingest(ctx, pipe, core.Event{
+				ID:         core.NewIDAt(dropAt),
+				Source:     "facebook",
+				Kind:       core.KindPostBreakout,
+				App:        demoFBHandle,
+				OccurredAt: dropAt,
+				ObservedAt: dropAt,
+				Day:        p.date,
+				Quantity:   views,
+				DedupeKey:  fmt.Sprintf("facebook:%s:%s", core.KindPostBreakout, postID),
+				Payload:    postPayload,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+
+	if p.index > 0 {
+		sum := core.SocialDaySummary{
+			Account:      demoFBHandle,
+			URL:          demoFBURL,
+			Followers:    followers,
+			NetFollowers: netFollowers,
+			Posts:        postCount,
+			Impressions:  dayViews,
+			Engagements:  dayEng,
+		}
+		sumPayload, err := json.Marshal(sum)
+		if err != nil {
+			return fmt.Errorf("demo: encode fb social day summary: %w", err)
+		}
+		at := p.day.Add(23*time.Hour + 55*time.Minute)
+		if err := d.ingest(ctx, pipe, core.Event{
+			ID:         core.NewIDAt(at),
+			Source:     "facebook",
+			Kind:       core.KindSocialDay,
+			App:        demoFBHandle,
+			OccurredAt: at,
+			ObservedAt: at,
+			Day:        p.date,
+			Quantity:   max(netFollowers, 0),
+			Chest:      true,
+			DedupeKey:  fmt.Sprintf("facebook:%s:mirabuilds:%s", core.KindSocialDay, p.date),
+			Payload:    sumPayload,
+		}); err != nil {
+			return err
+		}
+	}
 	return nil
 }
