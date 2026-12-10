@@ -161,6 +161,8 @@ export function tabLabel(tab: Tab | string): string {
       return m.tab_vault()
     case 'road':
       return m.tab_road()
+    case 'brand':
+      return m.tab_brand()
     case 'hearth':
       return m.tab_hearth()
     case 'reviews':

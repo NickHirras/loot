@@ -417,6 +417,15 @@ func runServe(args []string) error {
 			log.Info("cloudflare analytics source configured", "app", cfg.Sources.CloudflareAnalytics.App)
 		}
 	}
+	if !cfg.Demo.Enabled && cfg.Sources.X.Configured() {
+		src, err := newX(cfg.Sources.X, log)
+		if err != nil {
+			log.Warn("x source unavailable", "error", err)
+		} else {
+			sources = append(sources, src)
+			log.Info("x source configured", "accounts", cfg.Sources.X.Accounts)
+		}
+	}
 	if !cfg.Demo.Enabled && cfg.Sources.Sentry.Enabled {
 		src, err := sentry.New(cfg.Sources.Sentry, log)
 		if err != nil {

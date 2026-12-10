@@ -303,6 +303,9 @@ func (d *Demo) generateDay(ctx context.Context, pipe *pipeline.Pipeline, p dayPl
 			}
 		}
 	}
+	if err := d.socialDay(ctx, pipe, p); err != nil {
+		return err
+	}
 	return nil
 }
 

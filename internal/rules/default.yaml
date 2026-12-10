@@ -460,6 +460,77 @@ rules:
     match: {source: github, kind: pr_opened}
     then: {rarity: uncommon, title: "PR opened: #{{.Payload.number}}", subtitle: "{{.Payload.title}}", xp: 20}
 
+  # -------------------------------------------------------------------- Social
+  # Platform-agnostic personal brand drops: follower milestones, breakout posts,
+  # and daily chest summaries. Works across X, YouTube, TikTok and Instagram.
+  - name: social-followers-milestone-legendary
+    match:
+      kind: followers_milestone
+      min_quantity: 10000
+    then:
+      rarity: legendary
+      title: "{{.QuantityFmt}} followers on {{.SourceName}}"
+      subtitle: "{{.App}} · milestone"
+      xp: 1000
+
+  - name: social-followers-milestone-epic
+    match:
+      kind: followers_milestone
+      min_quantity: 1000
+    then:
+      rarity: epic
+      title: "{{.QuantityFmt}} followers on {{.SourceName}}"
+      subtitle: "{{.App}} · milestone"
+      xp: 400
+
+  - name: social-followers-milestone
+    match:
+      kind: followers_milestone
+    then:
+      rarity: rare
+      title: "{{.QuantityFmt}} followers on {{.SourceName}}"
+      subtitle: "{{.App}} · milestone"
+      xp: 150
+
+  - name: social-post-breakout-record
+    match:
+      kind: post_breakout
+      record_high: true
+    then:
+      rarity: epic
+      title: "Record post on {{.SourceName}}: {{.QuantityFmt}} impressions"
+      subtitle: "{{if .Payload.text}}{{.Payload.text}}{{else}}{{.App}}{{end}}"
+      xp: 350
+
+  - name: social-post-breakout
+    match:
+      kind: post_breakout
+    then:
+      rarity: rare
+      title: "Breakout post on {{.SourceName}}: {{.QuantityFmt}} impressions"
+      subtitle: "{{if .Payload.text}}{{.Payload.text}}{{else}}{{.App}}{{end}}"
+      xp: 120
+
+  - name: social-day-record
+    match:
+      kind: social_day
+      record_high: true
+      min_quantity: 1
+    then:
+      rarity: epic
+      title: "Best follower day ever on {{.SourceName}}"
+      subtitle: "+{{.QuantityFmt}} followers{{if .App}} · {{.App}}{{end}}"
+      xp: 300
+
+  - name: social-day
+    match:
+      kind: social_day
+    then:
+      rarity: common
+      title: "{{if gt .Quantity 0}}+{{.QuantityFmt}} followers{{else}}Daily update{{end}} on {{.SourceName}}"
+      subtitle: "{{.App}}{{if .Payload.impressions}} · {{.Payload.impressions}} impressions{{end}}"
+      xp: 10
+
   # ----------------------------------------------------------- Generic webhook
   # POST /hooks/webhook may name its own rarity in the payload; otherwise it
   # falls through to the kind-based and fallback rules like any other source.

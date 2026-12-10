@@ -280,6 +280,7 @@ var sourceDisplayNames = map[string]string{
 	"crash":               "crash reports",
 	"metaads":             "Meta ads",
 	"cloudflareanalytics": "Cloudflare analytics",
+	"x":                   "X",
 	"loot":                "Loot",
 	"dev":                 "dev",
 }

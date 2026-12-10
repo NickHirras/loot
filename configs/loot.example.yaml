@@ -218,6 +218,22 @@ sources:
     enabled: false
     secret: ""
 
+  x:
+    # Personal brand metrics on X (API v2, Pay-Per-Use friendly):
+    # polls profile counts (followers, following, posts, listed) and recent
+    # posts' public metrics (impressions, bookmarks, likes, replies, reposts).
+    # Never pulls follower lists.
+    bearer_token: ""                # or set bearer_token_path to a secret file
+    bearer_token_path: ""
+    accounts: []
+    # - yourhandle
+    track_posts: true               # set false for profile counts only
+    post_window_days: 14            # trailing days of posts refreshed each poll
+    max_posts_per_poll: 25          # 5..100
+    breakout_impressions: 10000     # mint a post_breakout drop above this
+    breakout_bookmarks: 50          # ...or above this many bookmarks
+    poll_interval: 3h
+
   # ------------------------------------------------------------------ crashes
   # The three ways crashes reach Loot. A crash never makes a drop of its own —
   # instead, a crash cluster that breaks away from its own baseline becomes a

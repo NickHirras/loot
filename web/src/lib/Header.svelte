@@ -5,6 +5,7 @@
   import { scope } from './scope.svelte'
   import { loot } from './state.svelte'
   import { road } from './road.svelte'
+  import { brand } from './brand.svelte'
   import { RARITIES, integer } from './types'
   import { rarityLabel, tabLabel } from './labels'
   import { m } from '../paraglide/messages'
@@ -40,7 +41,13 @@
    * appear and vanish; one that does have ads sees it arrive once. Being on
    * the page keeps it, so its own tab never disappears from under you.
    */
-  const tabs = $derived(TABS.filter((t) => t.id !== 'road' || road.enabled === true || router.tab === 'road'))
+  const tabs = $derived(
+    TABS.filter(
+      (t) =>
+        (t.id !== 'road' || road.enabled === true || router.tab === 'road') &&
+        (t.id !== 'brand' || brand.enabled === true || router.tab === 'brand'),
+    ),
+  )
   const brokenSources = $derived(loot.sources.filter((s) => !!s.last_error).length)
 </script>
 

@@ -10,6 +10,7 @@ export const TABS = [
   { id: 'feed', hash: '#/' },
   { id: 'vault', hash: '#/vault' },
   { id: 'road', hash: '#/road' },
+  { id: 'brand', hash: '#/brand' },
   { id: 'hearth', hash: '#/hearth' },
   { id: 'reviews', hash: '#/reviews' },
   { id: 'quests', hash: '#/quests' },
@@ -38,7 +39,9 @@ function parse(hash: string): Route {
       ? 'vault'
       : path === 'road'
         ? 'road'
-        : path === 'hearth'
+        : path === 'brand'
+          ? 'brand'
+          : path === 'hearth'
         ? 'hearth'
         : path === 'reviews'
           ? 'reviews'

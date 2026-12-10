@@ -160,6 +160,8 @@ type Sources struct {
 	CloudflareAnalytics CloudflareAnalytics `yaml:"cloudflareanalytics"`
 	// Active-user analytics (Firebase / GA4 Data API).
 	GoogleAnalytics GoogleAnalytics `yaml:"googleanalytics"`
+	// Personal brand & social platforms.
+	X X `yaml:"x"`
 }
 
 // GoogleAnalytics configures the Google Analytics 4 (Firebase Analytics) Data
@@ -249,6 +251,37 @@ type CloudflareAnalytics struct {
 // Configured reports whether the source has enough to start.
 func (c CloudflareAnalytics) Configured() bool {
 	return (c.APIToken != "" || c.APITokenPath != "") && c.AccountID != "" && c.App != "" && strings.TrimSpace(c.SQL) != ""
+}
+
+// X configures the X (Twitter) API v2 personal-brand source: profile metrics
+// (followers, following, post count, listed) and recent posts' public metrics
+// (impressions, bookmarks, likes, replies, reposts).
+type X struct {
+	// BearerToken is an App-level Bearer Token from the X Developer Console.
+	// Prefer BearerTokenPath so the secret stays out of loot.yaml.
+	BearerToken     string `yaml:"bearer_token"`
+	BearerTokenPath string `yaml:"bearer_token_path"`
+	// Accounts lists the X handles to watch (with or without leading @).
+	Accounts []string `yaml:"accounts"`
+	// TrackPosts controls whether recent posts' metrics (impressions,
+	// bookmarks, breakouts) are fetched alongside profile counts. Defaults to true.
+	TrackPosts *bool `yaml:"track_posts"`
+	// PostWindowDays is how many trailing days of posts to refresh on each poll.
+	// Defaults to 14.
+	PostWindowDays int `yaml:"post_window_days"`
+	// MaxPostsPerPoll caps how many posts are fetched per account per poll
+	// (5..100, default 25) to keep pay-per-use API costs tiny.
+	MaxPostsPerPoll int `yaml:"max_posts_per_poll"`
+	// BreakoutImpressions and BreakoutBookmarks set the thresholds for minting
+	// a post_breakout drop. Zero uses the defaults (10,000 impressions / 50 bookmarks).
+	BreakoutImpressions int           `yaml:"breakout_impressions"`
+	BreakoutBookmarks   int           `yaml:"breakout_bookmarks"`
+	PollInterval        time.Duration `yaml:"poll_interval"`
+}
+
+// Configured reports whether the X source has enough to start.
+func (x X) Configured() bool {
+	return (x.BearerToken != "" || x.BearerTokenPath != "") && len(x.Accounts) > 0
 }
 
 // Secret returns the secret a source should use: the trimmed contents of path
@@ -776,6 +809,11 @@ func Load(path string, explicit bool) (Config, error) {
 			return cfg, fmt.Errorf("sources.cloudflareanalytics.api_token_path %s: %w", p, err)
 		}
 	}
+	if p := cfg.Sources.X.BearerTokenPath; p != "" {
+		if _, err := os.Stat(p); err != nil {
+			return cfg, fmt.Errorf("sources.x.bearer_token_path %s: %w", p, err)
+		}
+	}
 	if p := cfg.Sources.RevenueCat.APIKeyPath; p != "" {
 		if _, err := os.Stat(p); err != nil {
 			return cfg, fmt.Errorf("sources.revenuecat.api_key_path %s: %w", p, err)
@@ -1005,6 +1043,44 @@ func applyEnv(cfg *Config) {
 	}
 	if v := os.Getenv("LOOT_CRASH_SECRET"); v != "" {
 		cfg.Sources.Crash.Secret = v
+	}
+	if v := os.Getenv("LOOT_X_BEARER_TOKEN"); v != "" {
+		cfg.Sources.X.BearerToken = v
+	}
+	if v := os.Getenv("LOOT_X_BEARER_TOKEN_PATH"); v != "" {
+		cfg.Sources.X.BearerTokenPath = v
+	}
+	if v := os.Getenv("LOOT_X_ACCOUNTS"); v != "" {
+		cfg.Sources.X.Accounts = splitList(v)
+	}
+	if v := os.Getenv("LOOT_X_TRACK_POSTS"); v != "" {
+		b := truthy(v)
+		cfg.Sources.X.TrackPosts = &b
+	}
+	if v := os.Getenv("LOOT_X_POST_WINDOW_DAYS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.X.PostWindowDays = n
+		}
+	}
+	if v := os.Getenv("LOOT_X_MAX_POSTS_PER_POLL"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.X.MaxPostsPerPoll = n
+		}
+	}
+	if v := os.Getenv("LOOT_X_BREAKOUT_IMPRESSIONS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.X.BreakoutImpressions = n
+		}
+	}
+	if v := os.Getenv("LOOT_X_BREAKOUT_BOOKMARKS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.X.BreakoutBookmarks = n
+		}
+	}
+	if v := os.Getenv("LOOT_X_POLL_INTERVAL"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			cfg.Sources.X.PollInterval = d
+		}
 	}
 	if v := os.Getenv("LOOT_AUTH_USERNAME"); v != "" {
 		cfg.Auth.Username = v

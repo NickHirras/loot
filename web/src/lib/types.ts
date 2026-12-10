@@ -1293,3 +1293,112 @@ export interface FunnelReport {
   /** Newest day each stage has any reading for; a stage never heard from is absent. */
   as_of: Partial<Record<FunnelStageSource, string>>
 }
+
+// ---------------------------------------------------------------- brand types
+
+export const BRAND_RANGES = [7, 14, 30, 90] as const
+
+export type BrandRange = (typeof BRAND_RANGES)[number]
+
+export interface SocialTotals {
+  followers: number
+  following: number
+  follower_ratio: number
+  listed: number
+  lifetime_posts: number
+  net_followers: number
+  net_followers_prev: number
+  posts_in_range: number
+  impressions: number
+  impressions_prev: number
+  impressions_90d: number
+  engagements: number
+  engagement_rate: number
+  likes: number
+  replies: number
+  reposts: number
+  quotes: number
+  bookmarks: number
+  breakout_posts: number
+}
+
+export interface SocialAccount {
+  source: string
+  source_name: string
+  account: string
+  display_name?: string
+  url?: string
+  followers: number
+  following: number
+  follower_ratio: number
+  listed: number
+  lifetime_posts: number
+  net_followers: number
+  posts_in_range: number
+  impressions: number
+  impressions_90d: number
+  engagements: number
+  bookmarks: number
+  engagement_rate: number
+  last_day?: string
+}
+
+export interface SocialDayPoint {
+  day: string
+  followers: number | null
+  net_followers: number
+  following: number | null
+  posts: number
+  impressions: number
+  engagements: number
+  bookmarks: number
+  likes: number
+  replies: number
+  reposts: number
+  engagement_rate: number
+}
+
+export interface SocialPostRow {
+  source: string
+  source_name: string
+  post_id: string
+  account: string
+  text?: string
+  url?: string
+  day: string
+  published_at: string
+  impressions: number
+  likes: number
+  replies: number
+  reposts: number
+  quotes: number
+  bookmarks: number
+  engagements: number
+  engagement_rate: number
+  breakout: boolean
+}
+
+export interface SocialGoal {
+  source: string
+  source_name: string
+  account: string
+  program: string
+  metric: string
+  current: number
+  target: number
+  progress: number
+  met: boolean
+}
+
+/** The whole of GET /api/social. */
+export interface SocialReport {
+  enabled: boolean
+  product?: string
+  from: string
+  to: string
+  totals: SocialTotals
+  accounts: SocialAccount[]
+  days: SocialDayPoint[]
+  posts: SocialPostRow[]
+  goals: SocialGoal[]
+}

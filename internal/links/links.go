@@ -38,6 +38,7 @@ const (
 	sourcePlayVitals = "playvitals"
 	sourceAppStore   = "appstore"
 	sourceMicrosoft  = "microsoftstore"
+	sourceX          = "x"
 	sourceLoot       = "loot"
 )
 
@@ -83,6 +84,10 @@ func For(ev core.Event) string {
 		if id := storeID(payloadString(ev.Payload, "store_id")); id != "" {
 			return "https://apps.microsoft.com/detail/" + url.PathEscape(id)
 		}
+	case sourceX:
+		if handle := xHandle(ev.App); handle != "" {
+			return "https://x.com/" + url.PathEscape(handle)
+		}
 	case sourceLoot:
 		return lootLink(ev.Kind)
 	}
@@ -126,6 +131,18 @@ func lootLink(kind string) string {
 		return "#/hearth"
 	}
 	return ""
+}
+
+var (
+	xHandleRE = regexp.MustCompile(`^[A-Za-z0-9_]{1,32}$`)
+)
+
+func xHandle(raw string) string {
+	h := strings.TrimPrefix(strings.TrimSpace(raw), "@")
+	if !xHandleRE.MatchString(h) {
+		return ""
+	}
+	return h
 }
 
 // HTTPURL returns raw as an absolute http(s) URL, or "" if it is not one. It

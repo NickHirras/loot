@@ -26,6 +26,7 @@ import (
 	"github.com/nickhirras/loot/internal/sources/sentry"
 	"github.com/nickhirras/loot/internal/sources/snapcraft"
 	"github.com/nickhirras/loot/internal/sources/webhook"
+	xsource "github.com/nickhirras/loot/internal/sources/x"
 )
 
 // checkTimeout caps the whole run: a source that hangs should not hang the
@@ -139,6 +140,14 @@ func runCheck(args []string) error {
 	if cfg.Sources.CloudflareAnalytics.Configured() {
 		src, err := newCloudflareAnalytics(cfg.Sources.CloudflareAnalytics, quiet)
 		c := candidate{name: cloudflareanalytics.Name, err: err, note: "app " + cfg.Sources.CloudflareAnalytics.App}
+		if err == nil {
+			c.source = src
+		}
+		candidates = append(candidates, c)
+	}
+	if cfg.Sources.X.Configured() {
+		src, err := newX(cfg.Sources.X, quiet)
+		c := candidate{name: xsource.Name, err: err, note: fmt.Sprintf("%d account(s)", len(cfg.Sources.X.Accounts))}
 		if err == nil {
 			c.source = src
 		}

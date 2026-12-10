@@ -1,5 +1,6 @@
 <script lang="ts">
   import ChestOverlay from './lib/ChestOverlay.svelte'
+  import BrandPage from './lib/BrandPage.svelte'
   import CodexPage from './lib/CodexPage.svelte'
   import DevPanel from './lib/DevPanel.svelte'
   import Feed from './lib/Feed.svelte'
@@ -13,6 +14,7 @@
   import { scope } from './lib/scope.svelte'
   import { loot } from './lib/state.svelte'
   import { road } from './lib/road.svelte'
+  import { brand } from './lib/brand.svelte'
   import { slots } from './lib/markup'
   import { m } from './paraglide/messages'
 
@@ -24,6 +26,7 @@
   // Whether there is a Road tab at all depends on whether an ads source has
   // ever reported, so it is asked once up front rather than on first visit.
   $effect(() => road.watch())
+  $effect(() => brand.watch())
 
   $effect(() => {
     const stopRouter = router.start()
@@ -80,6 +83,8 @@
   <VaultPage />
 {:else if router.tab === 'road'}
   <RoadPage />
+{:else if router.tab === 'brand'}
+  <BrandPage />
 {:else if router.tab === 'quests'}
   <QuestsPage />
 {:else if router.tab === 'codex'}

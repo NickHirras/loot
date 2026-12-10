@@ -39,7 +39,7 @@ Loot is a single Go binary with an embedded Svelte dashboard and a SQLite databa
 
 ## Try it in 10 seconds (demo mode)
 
-Loot ships with a whole fictional business inside it. `--demo` fills a **separate** database with four months of plausible history for three invented apps (an App Store subscription business, a weather app that spikes at weekends, a Linux tide clock on Flathub) and then keeps emitting live events while you watch.
+Loot ships with a whole fictional business inside it. `--demo` fills a **separate** database with four months of plausible history for three invented apps (an App Store subscription business, a weather app that spikes at weekends, a Linux tide clock on Flathub) plus a personal-brand X account (`@mira_builds`), and then keeps emitting live events while you watch.
 
 ```bash
 docker run --rm -p 8080:8080 -e LOOT_DEMO=1 ghcr.io/nickhirras/loot:latest
@@ -412,7 +412,7 @@ Because the current month's file is still being rewritten and late rows genuinel
 
 The first poll reads `backfill_months` months (the current one and last, by default) and turns every settled day in them into a chest. That is roughly six weeks of history waiting to be opened, and it gives the "best day ever" rules a baseline to beat. Afterwards each poll re-lists the bucket but only downloads a file whose `md5Hash` has changed, so a quiet day costs two listings and nothing else.
 
-### More sources: Microsoft Store, Snapcraft, GitHub, generic webhook
+### More sources: Microsoft Store, Snapcraft, GitHub, X, generic webhook
 
 Each has its own guide with setup steps, config (YAML + env), what it emits, and caveats:
 
@@ -421,6 +421,7 @@ Each has its own guide with setup steps, config (YAML + env), what it emits, and
 | Microsoft Store (Partner Center analytics, 6h) | [docs/sources/microsoftstore.md](docs/sources/microsoftstore.md) | ledger rows per app/market/day (gross prices, settled after 3 days), `sales_day` chests, subscription snapshots |
 | Snapcraft (Snap Store metrics, 6h) | [docs/sources/snapcraft.md](docs/sources/snapcraft.md) | weekly devices per snap, in total and per country (`audience` snapshots: settlements that can shrink), audience milestones |
 | GitHub (poll 10 min + `POST /hooks/github`) | [docs/sources/github.md](docs/sources/github.md) | stars, star milestones, forks, issues opened/closed ("a quest appears"), PRs, releases |
+| X / Twitter (API v2, 3h) | [docs/sources/x.md](docs/sources/x.md) | daily profile snapshots (followers, following, posts, listed), recent post metrics (impressions, bookmarks, engagements), follower milestones, breakout post drops, `social_day` chests |
 | Generic webhook (`POST /hooks/webhook`) | [docs/sources/webhook.md](docs/sources/webhook.md) | anything: name your kind, rarity, title; batch posts; optional ledger amounts |
 | Play Vitals (Developer Reporting API, 6h) | [docs/sources/crashes.md](docs/sources/crashes.md) | daily crashes/ANRs per version (reuses the Play service account); feeds boss fights |
 | Sentry (`POST /hooks/sentry`) | [docs/sources/crashes.md](docs/sources/crashes.md) | issue created/regressed → crashes; resolved → slays the boss |
@@ -664,6 +665,14 @@ Be clear about what the ships are: **a visualization, not a location**. These pe
 
 `GET /api/hearth` is the aggregate behind all of it: settlements, the fleet, capital, era, tier ladder and the last 30 country-bearing drops. It is cached for five seconds server-side; the page refetches once a minute and merges live websocket drops in between, so a new country appears the instant its first customer does.
 
+## Brand
+
+If you are building a personal brand alongside your apps, the **Brand** tab (`#/brand`) tracks social growth without mixing followers into your app install counts or Hearth settlements. Like **Road**, the tab stays hidden until a social source has reported data.
+
+- **Shared social model**: sources emit normalized snapshots (`social_profile`, `social_post`) and gamified drops (`followers_milestone`, `post_breakout`, `social_day` chests), starting with **X** ([docs/sources/x.md](docs/sources/x.md)) and designed so future platforms (YouTube, TikTok, Instagram) land in the same charts and rules.
+- **Metrics that matter**: current followers and period net gain, following and follower/following ratio, daily and 90-day impressions, engagement rate with bookmarks highlighted, posts published, a clickable top/breakout posts table, and platform monetization eligibility progress bars (for X: 500 followers and 5M organic impressions in 90 days).
+- **Scoped cleanly**: map your social handles to a product in `apps:` (e.g. `Personal Brand`) to isolate brand drops and metrics in the header selector, or leave it on **All apps** to see your whole indie empire together.
+
 ## Quests & mysteries
 
 The **Quests** tab gives you goals worth chasing and puzzles worth poking at (see [docs/quests.md](docs/quests.md) for the full design and API).
@@ -865,6 +874,7 @@ Every read endpoint accepts `?app=<product>` to scope results to one app. See [d
 | `GET /api/hearth/trend?metric=population&range=30d` | daily time series for one Hearth metric (`audience`, `population`, `settlements`, `revenue`, `fleet`, `downloads`, `country`, `xp`) over `7d`, `30d`, `90d`, `ytd`, `1y` or `all` |
 | `GET /api/reviews?range=90d` | rating averages, per-app/store breakdown, star distribution, daily rating trend and written reviews (`source`, `stars=1..5\|low`, `limit`) |
 | `GET /api/funnel?days=14` | acquisition funnel: ad spend, impressions, clicks, conversions, installs, revenue, `as_of` lag and automated notes |
+| `GET /api/social?days=30` | personal brand report: profile standings, daily follower & impression curves, top/breakout posts, and monetization eligibility gates |
 | `GET /api/recap?month=YYYY-MM` | monthly or yearly (`?season=YYYY`) recap with period deltas and highlights |
 | `GET /api/codex` | achievements, lifetime totals and all-time records |
 | `GET /api/stats` | XP total, drop counts by rarity and source, countries seen, chests waiting, badge counts, known apps |

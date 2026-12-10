@@ -4,6 +4,7 @@ import type {
   AppsResponse,
   Boss,
   BossBoard,
+  BrandRange,
   Casebook,
   ChestSummary,
   CodexBoard,
@@ -30,6 +31,11 @@ import type {
   ReviewsSummary,
   ReviewStarFilter,
   RoadRange,
+  SocialAccount,
+  SocialDayPoint,
+  SocialGoal,
+  SocialPostRow,
+  SocialReport,
   SourceInfo,
   Stats,
   TrendPoint,
@@ -449,5 +455,26 @@ export async function fetchFunnel(days: RoadRange): Promise<FunnelReport> {
     notes: data.notes ?? [],
     as_of: data.as_of ?? {},
     totals: data.totals ?? { ...EMPTY_FUNNEL_DAY },
+  }
+}
+
+// ----------------------------------------------------------------- social
+
+export async function fetchSocial(days: BrandRange): Promise<SocialReport> {
+  const params = withScope(new URLSearchParams({ days: String(days) }))
+  const data = await getJSON<
+    Omit<SocialReport, 'accounts' | 'days' | 'posts' | 'goals'> & {
+      accounts: SocialAccount[] | null
+      days: SocialDayPoint[] | null
+      posts: SocialPostRow[] | null
+      goals: SocialGoal[] | null
+    }
+  >(`/api/social?${params}`)
+  return {
+    ...data,
+    accounts: data.accounts ?? [],
+    days: data.days ?? [],
+    posts: data.posts ?? [],
+    goals: data.goals ?? [],
   }
 }
