@@ -29,11 +29,11 @@
   }
 
   /**
-   * On a phone the source list is four or five lines of small print that
-   * nobody opens the app for, so it folds behind a one-line summary. Above the
-   * breakpoint the summary is hidden and the list is simply always there.
+   * Sources fold behind a single status pill so the sticky header stays compact
+   * even with a dozen integrations; clicking opens a popover (inline on phones).
    */
   let sourcesOpen = $state(false)
+  let sourcesEl = $state<HTMLDivElement | null>(null)
 
   /**
    * The Road only exists once an ads source has reported something. Until the
@@ -50,6 +50,17 @@
   )
   const brokenSources = $derived(loot.sources.filter((s) => !!s.last_error).length)
 </script>
+
+<svelte:window
+  onclick={(e) => {
+    if (sourcesOpen && sourcesEl && e.target instanceof Node && !sourcesEl.contains(e.target)) {
+      sourcesOpen = false
+    }
+  }}
+  onkeydown={(e) => {
+    if (e.key === 'Escape' && sourcesOpen) sourcesOpen = false
+  }}
+/>
 
 <header>
   <div class="bar">
@@ -165,10 +176,16 @@
       {/each}
     </ul>
 
-    <div class="sources-box">
+    <div class="sources-box" bind:this={sourcesEl}>
       <button
         class="sources-toggle"
-        onclick={() => (sourcesOpen = !sourcesOpen)}
+        class:open={sourcesOpen}
+        class:has-err={brokenSources > 0}
+        onclick={(e) => {
+          e.stopPropagation()
+          sourcesOpen = !sourcesOpen
+        }}
+        aria-haspopup="true"
         aria-expanded={sourcesOpen}
         aria-controls="header-sources"
       >
@@ -176,26 +193,33 @@
         {#if loot.sources.length === 0}
           {m.header_no_sources()}
         {:else}
-          {m.header_sources_count({ count: loot.sources.length })}
+          <span>{m.header_sources_count({ count: loot.sources.length })}</span>
           {#if brokenSources > 0}
-            <span class="s-broken">{m.header_sources_in_error({ count: brokenSources })}</span>
+            <span class="s-broken">· {m.header_sources_in_error({ count: brokenSources })}</span>
           {/if}
         {/if}
         <span class="chev" class:up={sourcesOpen} aria-hidden="true">▾</span>
       </button>
 
-      <ul class="sources" class:open={sourcesOpen} id="header-sources">
-        {#each loot.sources as source (source.name)}
-          <li class="source" class:err={!!source.last_error} title={source.last_error || statusLabel(source)}>
-            <span class="s-dot"></span>
-            <span class="s-name mono">{source.name}</span>
-            <span class="s-meta">{source.mode === 'poll' ? source.poll_interval : m.header_source_webhook()}</span>
-            <span class="s-events">{integer(source.events)}</span>
-          </li>
-        {:else}
-          <li class="source empty">{m.header_no_sources_configured()}</li>
-        {/each}
-      </ul>
+      {#if sourcesOpen}
+        <ul class="sources" id="header-sources">
+          {#each loot.sources as source (source.name)}
+            <li class="source" class:err={!!source.last_error} title={source.last_error || statusLabel(source)}>
+              <div class="source-row">
+                <span class="s-dot"></span>
+                <span class="s-name mono">{source.name}</span>
+                <span class="s-meta mono">{source.mode === 'poll' ? source.poll_interval : m.header_source_webhook()}</span>
+                <span class="s-events mono">{integer(source.events)}</span>
+              </div>
+              {#if source.last_error}
+                <div class="s-err-msg">{source.last_error}</div>
+              {/if}
+            </li>
+          {:else}
+            <li class="source empty">{m.header_no_sources_configured()}</li>
+          {/each}
+        </ul>
+      {/if}
     </div>
   </div>
 </header>
@@ -497,17 +521,29 @@
   }
 
   .sources-box {
+    position: relative;
     min-width: 0;
   }
 
-  /* The summary line only exists on a narrow screen; see the media query. */
   .sources-toggle {
-    display: none;
+    display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    padding: 0.3rem 0.6rem;
-    font-size: 0.72rem;
+    gap: 0.42rem;
+    padding: 0.36rem 0.65rem;
+    font-size: 0.76rem;
     color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  .sources-toggle.open {
+    color: var(--text);
+    border-color: color-mix(in oklab, var(--accent) 40%, transparent);
+    background: color-mix(in oklab, var(--accent) 10%, #0d111a);
+  }
+
+  .sources-toggle.has-err {
+    border-color: color-mix(in oklab, var(--cursed) 45%, transparent);
+    background: color-mix(in oklab, var(--cursed) 10%, #0d111a);
   }
 
   .chev {
@@ -522,28 +558,54 @@
 
   .s-broken {
     color: var(--cursed);
+    font-weight: 600;
   }
 
   .sources {
+    position: absolute;
+    top: calc(100% + 0.4rem);
+    right: 0;
+    z-index: 20;
+    min-width: 19rem;
+    max-width: min(26rem, calc(100vw - 1.6rem));
+    max-height: min(65vh, 420px);
+    overflow-y: auto;
     list-style: none;
     margin: 0;
-    padding: 0;
+    padding: 0.35rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--panel);
+    box-shadow: 0 12px 30px rgb(0 0 0 / 45%);
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
-    font-size: 0.72rem;
+    gap: 0.12rem;
+    font-size: 0.74rem;
   }
 
   .source {
     display: flex;
-    align-items: center;
-    gap: 0.4rem;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.3rem 0.45rem;
+    border-radius: 6px;
     color: var(--text-dim);
   }
 
+  .source:hover {
+    background: var(--panel-2);
+  }
+
+  .source-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+
   .s-dot {
-    width: 5px;
-    height: 5px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     background: var(--uncommon);
     flex: none;
@@ -554,16 +616,38 @@
     background: var(--cursed);
   }
 
+  .s-name {
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .source.err .s-name {
     color: var(--cursed);
   }
 
   .s-meta {
     color: var(--text-faint);
+    font-size: 0.68rem;
+    margin-left: auto;
+    white-space: nowrap;
   }
 
   .s-events {
-    color: var(--text-faint);
+    color: var(--text-dim);
+    font-size: 0.7rem;
+    min-width: 3.4rem;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .s-err-msg {
+    font-size: 0.68rem;
+    color: var(--cursed);
+    padding-left: 0.85rem;
+    line-height: 1.35;
+    word-break: break-word;
   }
 
   .source.empty {
@@ -679,16 +763,13 @@
       min-width: 0;
     }
 
-    .sources-toggle {
-      display: inline-flex;
-    }
-
-    .sources:not(.open) {
-      display: none;
-    }
-
-    .sources.open {
+    .sources {
+      position: static;
+      min-width: 0;
+      max-width: none;
+      max-height: 50vh;
       margin-top: 0.4rem;
+      box-shadow: none;
     }
   }
 
