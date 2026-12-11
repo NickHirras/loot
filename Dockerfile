@@ -16,7 +16,7 @@ COPY web/ ./
 RUN npm run build
 
 # ---------------------------------------------------------------- go build
-FROM golang:1.26-alpine AS go
+FROM golang:1.27-alpine AS go
 
 WORKDIR /src
 
@@ -39,7 +39,7 @@ RUN CGO_ENABLED=0 go build -trimpath \
     -o /out/loot ./cmd/loot
 
 # ---------------------------------------------------------------- runtime
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 
 WORKDIR /
 COPY --from=go /out/loot /loot
