@@ -678,3 +678,91 @@ func TestYouTubeEnvOverrides(t *testing.T) {
 		t.Errorf("unexpected youtube booleans: track_posts=%v track_revenue=%v", yt.TrackPosts, yt.TrackRevenue)
 	}
 }
+
+func TestThreadsAndTikTokYAMLAndConfigured(t *testing.T) {
+	path := writeConfig(t, `
+sources:
+  threads:
+    access_token: TH-default-token
+    accounts:
+      - "me"
+      - id: "25001234567890"
+        access_token: TH-second-token
+  tiktok:
+    client_key: tt-app-key
+    client_secret: tt-app-secret
+    accounts:
+      - id: personal
+        refresh_token: rft-personal
+      - id: studio
+        access_token: act-studio
+`)
+	cfg, err := config.Load(path, true)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if !cfg.Sources.Threads.Configured() || len(cfg.Sources.Threads.Accounts) != 2 {
+		t.Fatalf("unexpected threads config: %+v", cfg.Sources.Threads)
+	}
+	if cfg.Sources.Threads.Accounts[0].ID != "me" || cfg.Sources.Threads.Accounts[1].AccessToken != "TH-second-token" {
+		t.Errorf("unexpected threads accounts: %+v", cfg.Sources.Threads.Accounts)
+	}
+	if !cfg.Sources.TikTok.Configured() || len(cfg.Sources.TikTok.Accounts) != 2 {
+		t.Fatalf("unexpected tiktok config: %+v", cfg.Sources.TikTok)
+	}
+	if cfg.Sources.TikTok.Accounts[0].RefreshToken != "rft-personal" || cfg.Sources.TikTok.Accounts[1].AccessToken != "act-studio" {
+		t.Errorf("unexpected tiktok accounts: %+v", cfg.Sources.TikTok.Accounts)
+	}
+
+	// Single-account TikTok shorthand works with refresh_token + client_key + client_secret.
+	single := config.Default()
+	single.Sources.TikTok.RefreshToken = "rft-only"
+	if single.Sources.TikTok.Configured() {
+		t.Error("tiktok with refresh_token but no client_key/client_secret should not be configured")
+	}
+	single.Sources.TikTok.ClientKey = "k"
+	single.Sources.TikTok.ClientSecret = "s"
+	if !single.Sources.TikTok.Configured() {
+		t.Error("tiktok single-account refresh_token + client credentials should be configured")
+	}
+}
+
+func TestThreadsAndTikTokEnvOverrides(t *testing.T) {
+	t.Setenv("LOOT_THREADS_ACCESS_TOKEN", "TH-env")
+	t.Setenv("LOOT_THREADS_ACCOUNTS", "me, 123456789")
+	t.Setenv("LOOT_THREADS_API_VERSION", "v1.0")
+	t.Setenv("LOOT_THREADS_TRACK_POSTS", "false")
+	t.Setenv("LOOT_THREADS_POST_WINDOW_DAYS", "21")
+	t.Setenv("LOOT_THREADS_MAX_POSTS_PER_POLL", "40")
+	t.Setenv("LOOT_THREADS_BREAKOUT_IMPRESSIONS", "25000")
+	t.Setenv("LOOT_THREADS_POLL_INTERVAL", "2h")
+
+	t.Setenv("LOOT_TIKTOK_CLIENT_KEY", "ck-env")
+	t.Setenv("LOOT_TIKTOK_CLIENT_SECRET", "cs-env")
+	t.Setenv("LOOT_TIKTOK_REFRESH_TOKEN", "rft-env")
+	t.Setenv("LOOT_TIKTOK_TRACK_POSTS", "true")
+	t.Setenv("LOOT_TIKTOK_POST_WINDOW_DAYS", "30")
+	t.Setenv("LOOT_TIKTOK_MAX_POSTS_PER_POLL", "50")
+	t.Setenv("LOOT_TIKTOK_BREAKOUT_IMPRESSIONS", "50000")
+	t.Setenv("LOOT_TIKTOK_POLL_INTERVAL", "4h")
+
+	cfg, err := config.Load("", false)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	th := cfg.Sources.Threads
+	if !th.Configured() || th.AccessToken != "TH-env" || len(th.Accounts) != 2 {
+		t.Fatalf("unexpected threads env config: %+v", th)
+	}
+	if th.TrackPosts == nil || *th.TrackPosts || th.PostWindowDays != 21 || th.MaxPostsPerPoll != 40 || th.BreakoutImpressions != 25000 || th.PollInterval.String() != "2h0m0s" {
+		t.Errorf("unexpected threads tuning: %+v", th)
+	}
+
+	tt := cfg.Sources.TikTok
+	if !tt.Configured() || tt.ClientKey != "ck-env" || tt.ClientSecret != "cs-env" || tt.RefreshToken != "rft-env" {
+		t.Fatalf("unexpected tiktok env config: %+v", tt)
+	}
+	if tt.TrackPosts == nil || !*tt.TrackPosts || tt.PostWindowDays != 30 || tt.MaxPostsPerPoll != 50 || tt.BreakoutImpressions != 50000 || tt.PollInterval.String() != "4h0m0s" {
+		t.Errorf("unexpected tiktok tuning: %+v", tt)
+	}
+}

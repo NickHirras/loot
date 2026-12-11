@@ -307,6 +307,7 @@ type SocialTotals struct {
 	PostsInRange     int     `json:"posts_in_range"`
 	Impressions      int     `json:"impressions"`
 	ImpressionsPrev  int     `json:"impressions_prev"`
+	Impressions30d   int     `json:"impressions_30d"`
 	Impressions90d   int     `json:"impressions_90d"`
 	Engagements      int     `json:"engagements"`
 	EngagementRate   float64 `json:"engagement_rate"`
@@ -342,6 +343,7 @@ type SocialAccount struct {
 	NetFollowers   int     `json:"net_followers"`
 	PostsInRange   int     `json:"posts_in_range"`
 	Impressions    int     `json:"impressions"`
+	Impressions30d int     `json:"impressions_30d"`
 	Impressions90d int     `json:"impressions_90d"`
 	Engagements    int     `json:"engagements"`
 	Bookmarks      int     `json:"bookmarks"`

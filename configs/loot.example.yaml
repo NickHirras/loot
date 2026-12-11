@@ -302,6 +302,44 @@ sources:
     backfill_days: 90               # Analytics history loaded on first run (1..365)
     poll_interval: 3h
 
+  threads:
+    # Personal brand metrics on Meta Threads (graph.threads.net):
+    # polls daily follower counts (via threads_insights) and recent posts'
+    # insights (views, likes, replies, reposts, quotes, shares). See docs/sources/threads.md.
+    access_token: ""                # default long-lived Threads token (or access_token_path)
+    access_token_path: ""
+    accounts: []
+    # - "me"                        # authenticated account using default token
+    # - id: "me"                    # second Threads account with its own token
+    #   access_token_path: "/etc/loot/threads-second-token"
+    # api_version: v1.0
+    track_posts: true               # set false for follower counts only
+    post_window_days: 14            # trailing days of posts refreshed each poll
+    max_posts_per_poll: 25          # 1..100
+    breakout_impressions: 10000     # views threshold for post_breakout drops
+    poll_interval: 3h
+
+  tiktok:
+    # Personal brand metrics on TikTok (Display API v2, open.tiktokapis.com):
+    # polls profile counts (followers, following, lifetime videos) and recent
+    # videos' metrics (views, likes, comments, shares). Automatically refreshes
+    # 24h access tokens and persists TikTok's rotated refresh tokens in SQLite.
+    # See docs/sources/tiktok.md.
+    client_key: ""                  # TikTok Developer Portal app client key
+    client_secret_path: ""          # e.g. /etc/loot/tiktok-client-secret
+    refresh_token_path: ""          # single-account shorthand (or set accounts: below)
+    # access_token_path: ""         # alternative to refresh_token if managed externally
+    accounts: []
+    # - id: "personal"
+    #   refresh_token_path: "/etc/loot/tiktok-personal-refresh-token"
+    # - id: "myapp"
+    #   refresh_token_path: "/etc/loot/tiktok-myapp-refresh-token"
+    track_posts: true               # set false for profile counts only
+    post_window_days: 14            # trailing days of videos refreshed each poll
+    max_posts_per_poll: 25          # 1..100
+    breakout_impressions: 10000     # views threshold for post_breakout drops
+    poll_interval: 3h
+
   # ------------------------------------------------------------------ crashes
   # The three ways crashes reach Loot. A crash never makes a drop of its own —
   # instead, a crash cluster that breaks away from its own baseline becomes a

@@ -39,7 +39,7 @@ Loot is a single Go binary with an embedded Svelte dashboard and a SQLite databa
 
 ## Try it in 10 seconds (demo mode)
 
-Loot ships with a whole fictional business inside it. `--demo` fills a **separate** database with four months of plausible history for three invented apps (an App Store subscription business, a weather app that spikes at weekends, a Linux tide clock on Flathub) plus personal-brand X (`@mira_builds`), Instagram (`@mira.builds`), Facebook (`@mirabuilds`), and monetized YouTube (`@mira_builds`) accounts, and then keeps emitting live events while you watch.
+Loot ships with a whole fictional business inside it. `--demo` fills a **separate** database with four months of plausible history for three invented apps (an App Store subscription business, a weather app that spikes at weekends, a Linux tide clock on Flathub) plus personal-brand X (`@mira_builds`), Instagram (`@mira.builds`), Facebook (`@mirabuilds`), monetized YouTube (`@mira_builds`), Threads (`@mira.builds`), and TikTok (`@mira_builds`) accounts, and then keeps emitting live events while you watch.
 
 ```bash
 docker run --rm -p 8080:8080 -e LOOT_DEMO=1 ghcr.io/nickhirras/loot:latest
@@ -422,7 +422,7 @@ Because the current month's file is still being rewritten and late rows genuinel
 
 The first poll reads `backfill_months` months (the current one and last, by default) and turns every settled day in them into a chest. That is roughly six weeks of history waiting to be opened, and it gives the "best day ever" rules a baseline to beat. Afterwards each poll re-lists the bucket but only downloads a file whose `md5Hash` has changed, so a quiet day costs two listings and nothing else.
 
-### More sources: Microsoft Store, Snapcraft, GitHub, X, Instagram, Facebook, generic webhook
+### More sources: Microsoft Store, Snapcraft, GitHub, X, Instagram, Facebook, YouTube, Threads, TikTok, generic webhook
 
 Each has its own guide with setup steps, config (YAML + env), what it emits, and caveats:
 
@@ -435,6 +435,8 @@ Each has its own guide with setup steps, config (YAML + env), what it emits, and
 | Instagram (Graph API, 3h) | [docs/sources/instagram.md](docs/sources/instagram.md) | daily profile snapshots (followers, following, posts), recent post & Reel insights (views, saves, shares, likes, comments), follower milestones, breakout post drops, `social_day` chests |
 | Facebook Pages (Graph API, 3h) | [docs/sources/facebook.md](docs/sources/facebook.md) | daily Page follower snapshots, recent post performance (`post_media_view`, reactions, comments, shares), follower milestones, breakout post drops, `social_day` chests |
 | YouTube (Data API v3 + Analytics API v2 + optional Reporting API, 3h) | [docs/sources/youtube.md](docs/sources/youtube.md) | daily channel growth (subscribers, views, watch hours), retention (AVD &amp; avg % viewed), traffic sources, discovery vs. loyalty (`subscribedStatus`), YPP eligibility (500/1k subs, 4k watch hours/365d, 10M Shorts views/90d), per-video sub conversion &amp; Gateway videos, optional thumbnail impressions &amp; CTR (`channel_reach_basic_a1`), settled YPP revenue (`ad_revenue` into Vault, Hearth &amp; Brand), `social_day` chests |
+| Threads (Graph API, 3h) | [docs/sources/threads.md](docs/sources/threads.md) | daily follower snapshots (`threads_insights`), recent post insights (views, likes, replies, reposts, quotes, shares), follower milestones, breakout post drops, `social_day` chests |
+| TikTok (Display API v2, 3h) | [docs/sources/tiktok.md](docs/sources/tiktok.md) | daily profile snapshots (followers, following, videos), recent video metrics (views, likes, comments, shares), automatic OAuth2 refresh-token rotation, follower milestones, breakout drops, `social_day` chests |
 | Generic webhook (`POST /hooks/webhook`) | [docs/sources/webhook.md](docs/sources/webhook.md) | anything: name your kind, rarity, title; batch posts; optional ledger amounts |
 | Play Vitals (Developer Reporting API, 6h) | [docs/sources/crashes.md](docs/sources/crashes.md) | daily crashes/ANRs per version (reuses the Play service account); feeds boss fights |
 | Sentry (`POST /hooks/sentry`) | [docs/sources/crashes.md](docs/sources/crashes.md) | issue created/regressed → crashes; resolved → slays the boss |

@@ -165,6 +165,8 @@ type Sources struct {
 	Instagram Instagram `yaml:"instagram"`
 	Facebook  Facebook  `yaml:"facebook"`
 	YouTube   YouTube   `yaml:"youtube"`
+	Threads   Threads   `yaml:"threads"`
+	TikTok    TikTok    `yaml:"tiktok"`
 }
 
 // GoogleAnalytics configures the Google Analytics 4 (Firebase Analytics) Data
@@ -557,6 +559,181 @@ func (yt YouTube) Configured() bool {
 	}
 	for _, ch := range yt.Channels {
 		if (hasOAuthClient && ch.HasOwnRefreshToken()) || ch.HasOwnAPIKey() {
+			return true
+		}
+	}
+	return false
+}
+
+// Threads configures the Meta Threads API personal-brand source
+// (graph.threads.net): daily follower counts and recent posts' insights
+// (views, likes, replies, reposts, quotes, shares). See docs/sources/threads.md.
+type Threads struct {
+	// AccessToken is the default long-lived Threads user access token
+	// (threads_basic + threads_manage_insights). Prefer AccessTokenPath so the
+	// secret stays out of loot.yaml. Individual entries in Accounts may also
+	// set their own token.
+	AccessToken     string `yaml:"access_token"`
+	AccessTokenPath string `yaml:"access_token_path"`
+	// Accounts lists the Threads accounts to watch: either bare "me" / numeric
+	// Threads user IDs, or objects with per-account access_token(_path).
+	Accounts []SocialTarget `yaml:"accounts"`
+	// APIVersion pins the Threads API version (default "v1.0").
+	APIVersion string `yaml:"api_version"`
+	// BaseURL optionally overrides https://graph.threads.net.
+	BaseURL string `yaml:"base_url"`
+	// TrackPosts controls whether recent threads and their insights are fetched
+	// alongside follower counts. Defaults to true.
+	TrackPosts *bool `yaml:"track_posts"`
+	// PostWindowDays is how many trailing days of posts to refresh on each poll.
+	// Defaults to 14.
+	PostWindowDays int `yaml:"post_window_days"`
+	// MaxPostsPerPoll caps how many posts are fetched per account per poll
+	// (1..100, default 25).
+	MaxPostsPerPoll int `yaml:"max_posts_per_poll"`
+	// BreakoutImpressions sets the views threshold for minting a post_breakout
+	// drop. Zero uses the default (10,000 views).
+	BreakoutImpressions int           `yaml:"breakout_impressions"`
+	PollInterval        time.Duration `yaml:"poll_interval"`
+}
+
+// Configured reports whether the Threads source has at least one account and
+// credentials configured.
+func (th Threads) Configured() bool {
+	if len(th.Accounts) == 0 {
+		return false
+	}
+	if strings.TrimSpace(th.AccessToken) != "" || strings.TrimSpace(th.AccessTokenPath) != "" {
+		return true
+	}
+	for _, a := range th.Accounts {
+		if a.HasOwnToken() {
+			return true
+		}
+	}
+	return false
+}
+
+// TikTokAccount is one account entry under sources.tiktok.accounts. In YAML it
+// can be written as a bare scalar label ("personal") or a mapping with
+// per-account OAuth tokens and optional app credentials.
+type TikTokAccount struct {
+	ID               string `yaml:"id"`
+	AccessToken      string `yaml:"access_token,omitempty"`
+	AccessTokenPath  string `yaml:"access_token_path,omitempty"`
+	RefreshToken     string `yaml:"refresh_token,omitempty"`
+	RefreshTokenPath string `yaml:"refresh_token_path,omitempty"`
+	ClientKey        string `yaml:"client_key,omitempty"`
+	ClientKeyPath    string `yaml:"client_key_path,omitempty"`
+	ClientSecret     string `yaml:"client_secret,omitempty"`
+	ClientSecretPath string `yaml:"client_secret_path,omitempty"`
+	BaseURL          string `yaml:"base_url,omitempty"`
+}
+
+// UnmarshalYAML accepts either a bare scalar ID or a full TikTokAccount mapping.
+func (a *TikTokAccount) UnmarshalYAML(value *yaml.Node) error {
+	if value.Kind == yaml.ScalarNode {
+		var s string
+		if err := value.Decode(&s); err != nil {
+			return err
+		}
+		a.ID = strings.TrimSpace(s)
+		return nil
+	}
+	type plain TikTokAccount
+	var p plain
+	if err := value.Decode(&p); err != nil {
+		return err
+	}
+	*a = TikTokAccount(p)
+	a.ID = strings.TrimSpace(a.ID)
+	a.AccessToken = strings.TrimSpace(a.AccessToken)
+	a.AccessTokenPath = strings.TrimSpace(a.AccessTokenPath)
+	a.RefreshToken = strings.TrimSpace(a.RefreshToken)
+	a.RefreshTokenPath = strings.TrimSpace(a.RefreshTokenPath)
+	a.ClientKey = strings.TrimSpace(a.ClientKey)
+	a.ClientKeyPath = strings.TrimSpace(a.ClientKeyPath)
+	a.ClientSecret = strings.TrimSpace(a.ClientSecret)
+	a.ClientSecretPath = strings.TrimSpace(a.ClientSecretPath)
+	a.BaseURL = strings.TrimSpace(a.BaseURL)
+	return nil
+}
+
+// HasOwnCredentials reports whether this account specifies its own access or
+// refresh token.
+func (a TikTokAccount) HasOwnCredentials() bool {
+	return strings.TrimSpace(a.AccessToken) != "" ||
+		strings.TrimSpace(a.AccessTokenPath) != "" ||
+		strings.TrimSpace(a.RefreshToken) != "" ||
+		strings.TrimSpace(a.RefreshTokenPath) != ""
+}
+
+// TikTok configures the TikTok Display API v2 personal-brand source
+// (open.tiktokapis.com): profile counts (followers, following, videos) and
+// recent videos' metrics (views, likes, comments, shares), with automatic
+// OAuth2 refresh-token rotation persisted in SQLite. See docs/sources/tiktok.md.
+type TikTok struct {
+	// ClientKey and ClientSecret are your TikTok Developer Portal app
+	// credentials, required when using refresh_token(_path) for automatic
+	// access-token renewal (TikTok access tokens expire after 24 hours).
+	ClientKey        string `yaml:"client_key"`
+	ClientKeyPath    string `yaml:"client_key_path"`
+	ClientSecret     string `yaml:"client_secret"`
+	ClientSecretPath string `yaml:"client_secret_path"`
+	// AccessToken is an optional default user access token (for single-account
+	// setups or externally managed tokens).
+	AccessToken     string `yaml:"access_token"`
+	AccessTokenPath string `yaml:"access_token_path"`
+	// RefreshToken is the default user refresh token (used with ClientKey +
+	// ClientSecret so Loot renews 24h access tokens automatically and persists
+	// TikTok's rotated refresh tokens).
+	RefreshToken     string `yaml:"refresh_token"`
+	RefreshTokenPath string `yaml:"refresh_token_path"`
+	// Accounts optionally lists multiple TikTok accounts (each with its own
+	// refresh_token or access_token). Leave empty when tracking a single
+	// account with the top-level credentials above.
+	Accounts []TikTokAccount `yaml:"accounts"`
+	// BaseURL optionally overrides https://open.tiktokapis.com.
+	BaseURL string `yaml:"base_url"`
+	// TrackPosts controls whether recent videos and their metrics are fetched
+	// alongside profile counts. Defaults to true.
+	TrackPosts *bool `yaml:"track_posts"`
+	// PostWindowDays is how many trailing days of videos to refresh on each poll.
+	// Defaults to 14.
+	PostWindowDays int `yaml:"post_window_days"`
+	// MaxPostsPerPoll caps how many videos are fetched per account per poll
+	// (1..100, default 25).
+	MaxPostsPerPoll int `yaml:"max_posts_per_poll"`
+	// BreakoutImpressions sets the views threshold for minting a post_breakout
+	// drop. Zero uses the default (10,000 views).
+	BreakoutImpressions int           `yaml:"breakout_impressions"`
+	PollInterval        time.Duration `yaml:"poll_interval"`
+}
+
+// Configured reports whether the TikTok source has usable credentials for at
+// least one account.
+func (tt TikTok) Configured() bool {
+	hasDefaultAccess := strings.TrimSpace(tt.AccessToken) != "" || strings.TrimSpace(tt.AccessTokenPath) != ""
+	hasDefaultClient := (strings.TrimSpace(tt.ClientKey) != "" || strings.TrimSpace(tt.ClientKeyPath) != "") &&
+		(strings.TrimSpace(tt.ClientSecret) != "" || strings.TrimSpace(tt.ClientSecretPath) != "")
+	hasDefaultRefresh := hasDefaultClient && (strings.TrimSpace(tt.RefreshToken) != "" || strings.TrimSpace(tt.RefreshTokenPath) != "")
+
+	if len(tt.Accounts) == 0 {
+		return hasDefaultAccess || hasDefaultRefresh
+	}
+	if hasDefaultAccess || hasDefaultRefresh {
+		return true
+	}
+	for _, a := range tt.Accounts {
+		if strings.TrimSpace(a.AccessToken) != "" || strings.TrimSpace(a.AccessTokenPath) != "" {
+			return true
+		}
+		hasAcctRefresh := strings.TrimSpace(a.RefreshToken) != "" || strings.TrimSpace(a.RefreshTokenPath) != ""
+		hasAcctKey := strings.TrimSpace(a.ClientKey) != "" || strings.TrimSpace(a.ClientKeyPath) != "" ||
+			strings.TrimSpace(tt.ClientKey) != "" || strings.TrimSpace(tt.ClientKeyPath) != ""
+		hasAcctSecret := strings.TrimSpace(a.ClientSecret) != "" || strings.TrimSpace(a.ClientSecretPath) != "" ||
+			strings.TrimSpace(tt.ClientSecret) != "" || strings.TrimSpace(tt.ClientSecretPath) != ""
+		if hasAcctRefresh && hasAcctKey && hasAcctSecret {
 			return true
 		}
 	}
@@ -1149,6 +1326,52 @@ func Load(path string, explicit bool) (Config, error) {
 			}
 		}
 	}
+	if p := cfg.Sources.Threads.AccessTokenPath; p != "" {
+		if _, err := os.Stat(p); err != nil {
+			return cfg, fmt.Errorf("sources.threads.access_token_path %s: %w", p, err)
+		}
+	}
+	for _, a := range cfg.Sources.Threads.Accounts {
+		if p := a.AccessTokenPath; p != "" {
+			if _, err := os.Stat(p); err != nil {
+				return cfg, fmt.Errorf("sources.threads.accounts[%s].access_token_path %s: %w", a.ID, p, err)
+			}
+		}
+	}
+	if p := cfg.Sources.TikTok.ClientKeyPath; p != "" {
+		if _, err := os.Stat(p); err != nil {
+			return cfg, fmt.Errorf("sources.tiktok.client_key_path %s: %w", p, err)
+		}
+	}
+	if p := cfg.Sources.TikTok.ClientSecretPath; p != "" {
+		if _, err := os.Stat(p); err != nil {
+			return cfg, fmt.Errorf("sources.tiktok.client_secret_path %s: %w", p, err)
+		}
+	}
+	if p := cfg.Sources.TikTok.AccessTokenPath; p != "" {
+		if _, err := os.Stat(p); err != nil {
+			return cfg, fmt.Errorf("sources.tiktok.access_token_path %s: %w", p, err)
+		}
+	}
+	if p := cfg.Sources.TikTok.RefreshTokenPath; p != "" {
+		if _, err := os.Stat(p); err != nil {
+			return cfg, fmt.Errorf("sources.tiktok.refresh_token_path %s: %w", p, err)
+		}
+	}
+	for _, a := range cfg.Sources.TikTok.Accounts {
+		for _, chk := range []struct{ field, path string }{
+			{"access_token_path", a.AccessTokenPath},
+			{"refresh_token_path", a.RefreshTokenPath},
+			{"client_key_path", a.ClientKeyPath},
+			{"client_secret_path", a.ClientSecretPath},
+		} {
+			if chk.path != "" {
+				if _, err := os.Stat(chk.path); err != nil {
+					return cfg, fmt.Errorf("sources.tiktok.accounts[%s].%s %s: %w", a.ID, chk.field, chk.path, err)
+				}
+			}
+		}
+	}
 	if p := cfg.Sources.RevenueCat.APIKeyPath; p != "" {
 		if _, err := os.Stat(p); err != nil {
 			return cfg, fmt.Errorf("sources.revenuecat.api_key_path %s: %w", p, err)
@@ -1565,6 +1788,96 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("LOOT_YOUTUBE_POLL_INTERVAL"); v != "" {
 		if d, err := time.ParseDuration(v); err == nil {
 			cfg.Sources.YouTube.PollInterval = d
+		}
+	}
+	if v := os.Getenv("LOOT_THREADS_ACCESS_TOKEN"); v != "" {
+		cfg.Sources.Threads.AccessToken = v
+	}
+	if v := os.Getenv("LOOT_THREADS_ACCESS_TOKEN_PATH"); v != "" {
+		cfg.Sources.Threads.AccessTokenPath = v
+	}
+	if v := os.Getenv("LOOT_THREADS_ACCOUNTS"); v != "" {
+		cfg.Sources.Threads.Accounts = splitSocialTargets(v)
+	}
+	if v := os.Getenv("LOOT_THREADS_API_VERSION"); v != "" {
+		cfg.Sources.Threads.APIVersion = v
+	}
+	if v := os.Getenv("LOOT_THREADS_BASE_URL"); v != "" {
+		cfg.Sources.Threads.BaseURL = v
+	}
+	if v := os.Getenv("LOOT_THREADS_TRACK_POSTS"); v != "" {
+		b := truthy(v)
+		cfg.Sources.Threads.TrackPosts = &b
+	}
+	if v := os.Getenv("LOOT_THREADS_POST_WINDOW_DAYS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.Threads.PostWindowDays = n
+		}
+	}
+	if v := os.Getenv("LOOT_THREADS_MAX_POSTS_PER_POLL"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.Threads.MaxPostsPerPoll = n
+		}
+	}
+	if v := os.Getenv("LOOT_THREADS_BREAKOUT_IMPRESSIONS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.Threads.BreakoutImpressions = n
+		}
+	}
+	if v := os.Getenv("LOOT_THREADS_POLL_INTERVAL"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			cfg.Sources.Threads.PollInterval = d
+		}
+	}
+	if v := os.Getenv("LOOT_TIKTOK_CLIENT_KEY"); v != "" {
+		cfg.Sources.TikTok.ClientKey = v
+	}
+	if v := os.Getenv("LOOT_TIKTOK_CLIENT_KEY_PATH"); v != "" {
+		cfg.Sources.TikTok.ClientKeyPath = v
+	}
+	if v := os.Getenv("LOOT_TIKTOK_CLIENT_SECRET"); v != "" {
+		cfg.Sources.TikTok.ClientSecret = v
+	}
+	if v := os.Getenv("LOOT_TIKTOK_CLIENT_SECRET_PATH"); v != "" {
+		cfg.Sources.TikTok.ClientSecretPath = v
+	}
+	if v := os.Getenv("LOOT_TIKTOK_ACCESS_TOKEN"); v != "" {
+		cfg.Sources.TikTok.AccessToken = v
+	}
+	if v := os.Getenv("LOOT_TIKTOK_ACCESS_TOKEN_PATH"); v != "" {
+		cfg.Sources.TikTok.AccessTokenPath = v
+	}
+	if v := os.Getenv("LOOT_TIKTOK_REFRESH_TOKEN"); v != "" {
+		cfg.Sources.TikTok.RefreshToken = v
+	}
+	if v := os.Getenv("LOOT_TIKTOK_REFRESH_TOKEN_PATH"); v != "" {
+		cfg.Sources.TikTok.RefreshTokenPath = v
+	}
+	if v := os.Getenv("LOOT_TIKTOK_BASE_URL"); v != "" {
+		cfg.Sources.TikTok.BaseURL = v
+	}
+	if v := os.Getenv("LOOT_TIKTOK_TRACK_POSTS"); v != "" {
+		b := truthy(v)
+		cfg.Sources.TikTok.TrackPosts = &b
+	}
+	if v := os.Getenv("LOOT_TIKTOK_POST_WINDOW_DAYS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.TikTok.PostWindowDays = n
+		}
+	}
+	if v := os.Getenv("LOOT_TIKTOK_MAX_POSTS_PER_POLL"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.TikTok.MaxPostsPerPoll = n
+		}
+	}
+	if v := os.Getenv("LOOT_TIKTOK_BREAKOUT_IMPRESSIONS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.TikTok.BreakoutImpressions = n
+		}
+	}
+	if v := os.Getenv("LOOT_TIKTOK_POLL_INTERVAL"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			cfg.Sources.TikTok.PollInterval = d
 		}
 	}
 	if v := os.Getenv("LOOT_AUTH_USERNAME"); v != "" {

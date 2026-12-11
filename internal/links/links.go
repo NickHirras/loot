@@ -42,6 +42,8 @@ const (
 	sourceInstagram  = "instagram"
 	sourceFacebook   = "facebook"
 	sourceYouTube    = "youtube"
+	sourceThreads    = "threads"
+	sourceTikTok     = "tiktok"
 	sourceLoot       = "loot"
 )
 
@@ -102,6 +104,14 @@ func For(ev core.Event) string {
 	case sourceYouTube:
 		if u := youtubeLink(ev); u != "" {
 			return u
+		}
+	case sourceThreads:
+		if handle := threadsHandle(ev.App); handle != "" {
+			return "https://www.threads.com/@" + url.PathEscape(handle)
+		}
+	case sourceTikTok:
+		if handle := tiktokHandle(ev.App); handle != "" {
+			return "https://www.tiktok.com/@" + url.PathEscape(handle)
 		}
 	case sourceLoot:
 		return lootLink(ev.Kind)
@@ -197,6 +207,22 @@ func youtubeLink(ev core.Event) string {
 		return "https://www.youtube.com/channel/" + url.PathEscape(cid)
 	}
 	return ""
+}
+
+// Threads usernames share Instagram's handle rules (1-30 letters, digits,
+// dots, underscores; no leading/trailing/consecutive dots).
+func threadsHandle(raw string) string {
+	return instagramHandle(raw)
+}
+
+var tiktokHandleRE = regexp.MustCompile(`^[A-Za-z0-9._]{1,24}$`)
+
+func tiktokHandle(raw string) string {
+	h := strings.TrimPrefix(strings.TrimSpace(raw), "@")
+	if !tiktokHandleRE.MatchString(h) || isDots(h) || strings.HasPrefix(h, ".") || strings.HasSuffix(h, ".") || strings.Contains(h, "..") {
+		return ""
+	}
+	return h
 }
 
 // HTTPURL returns raw as an absolute http(s) URL, or "" if it is not one. It

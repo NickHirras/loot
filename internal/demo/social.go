@@ -14,20 +14,26 @@ import (
 )
 
 const (
-	demoBrandProduct  = "Personal Brand"
-	demoXHandle       = "@mira_builds"
-	demoXDisplayName  = "Mira Chen"
-	demoXURL          = "https://x.com/mira_builds"
-	demoIGHandle      = "@mira.builds"
-	demoIGDisplayName = "Mira Chen"
-	demoIGURL         = "https://www.instagram.com/mira.builds/"
-	demoFBHandle      = "@mirabuilds"
-	demoFBDisplayName = "Mira Builds"
-	demoFBURL         = "https://www.facebook.com/mirabuilds"
-	demoYTHandle      = "@mira_builds"
-	demoYTChannelID   = "UCmiraBuildsDemoChan001"
-	demoYTDisplayName = "Mira Builds"
-	demoYTURL         = "https://www.youtube.com/@mira_builds"
+	demoBrandProduct       = "Personal Brand"
+	demoXHandle            = "@mira_builds"
+	demoXDisplayName       = "Mira Chen"
+	demoXURL               = "https://x.com/mira_builds"
+	demoIGHandle           = "@mira.builds"
+	demoIGDisplayName      = "Mira Chen"
+	demoIGURL              = "https://www.instagram.com/mira.builds/"
+	demoFBHandle           = "@mirabuilds"
+	demoFBDisplayName      = "Mira Builds"
+	demoFBURL              = "https://www.facebook.com/mirabuilds"
+	demoYTHandle           = "@mira_builds"
+	demoYTChannelID        = "UCmiraBuildsDemoChan001"
+	demoYTDisplayName      = "Mira Builds"
+	demoYTURL              = "https://www.youtube.com/@mira_builds"
+	demoThreadsHandle      = "@mira.builds"
+	demoThreadsDisplayName = "Mira Chen"
+	demoThreadsURL         = "https://www.threads.com/@mira.builds"
+	demoTikTokHandle       = "@mira_builds"
+	demoTikTokDisplayName  = "Mira Chen"
+	demoTikTokURL          = "https://www.tiktok.com/@mira_builds"
 )
 
 var demoPostTexts = []string{
@@ -1193,6 +1199,428 @@ func (d *Demo) youtubeSocialDay(ctx context.Context, pipe *pipeline.Pipeline, p 
 			Quantity:   max(netSubs, 0),
 			Chest:      true,
 			DedupeKey:  fmt.Sprintf("youtube:%s:%s:%s", core.KindSocialDay, demoYTChannelID, p.date),
+			Payload:    sumPayload,
+		}); err != nil {
+			return err
+		}
+	}
+	if err := d.threadsSocialDay(ctx, pipe, p); err != nil {
+		return err
+	}
+	return d.tiktokSocialDay(ctx, pipe, p)
+}
+
+var demoThreadsPostTexts = []string{
+	"Hot take: building a calm dashboard beats checking five app store portals before coffee.",
+	"Shipped a tiny onboarding tweak to Lumen Notes — fewer screens, happier first-day users.",
+	"Indie founder question: what is the one metric you actually care about on Monday mornings?",
+	"Just pushed a SQLite schema migration that ran in 4ms. Still love single-binary Go apps.",
+	"Sharing our honest monthly numbers again: what grew, what stalled, and what we're cutting.",
+	"Spent the evening polishing dark-mode contrast on Orbit Weather widgets.",
+}
+
+func (d *Demo) threadsSocialRNG(index int) *rand.Rand {
+	h := fnv.New64a()
+	fmt.Fprintf(h, "%d:threads-social:%d", d.opts.Seed, index)
+	s1 := h.Sum64()
+	fmt.Fprintf(h, ":2")
+	s2 := h.Sum64()
+	return rand.New(rand.NewPCG(s1, s2))
+}
+
+func (d *Demo) threadsSocialStateAt(index, span int) int {
+	if index < 0 {
+		return 185
+	}
+	f := 185.0
+	for i := 0; i <= index; i++ {
+		rng := d.threadsSocialRNG(i)
+		prog := 0.0
+		if span > 1 {
+			prog = float64(i) / float64(span-1)
+		}
+		gain := 2.2 + 7.0*prog + rng.Float64()*3.0
+		if span > 20 && i == span-11 {
+			gain += 65 + rng.Float64()*25
+		}
+		f += gain
+	}
+	return int(math.Round(f))
+}
+
+func (d *Demo) threadsSocialDay(ctx context.Context, pipe *pipeline.Pipeline, p dayPlan) error {
+	followers := d.threadsSocialStateAt(p.index, p.span)
+	prevFollowers := d.threadsSocialStateAt(p.index-1, p.span)
+	netFollowers := followers - prevFollowers
+
+	rng := d.threadsSocialRNG(p.index)
+	_ = rng.Float64()
+
+	profile := core.SocialProfile{
+		Account:     demoThreadsHandle,
+		AccountID:   "demo-th-1",
+		DisplayName: demoThreadsDisplayName,
+		URL:         demoThreadsURL,
+		Followers:   followers,
+	}
+	profilePayload, err := json.Marshal(profile)
+	if err != nil {
+		return fmt.Errorf("demo: encode threads social profile: %w", err)
+	}
+	snapAt := p.day.Add(22*time.Hour + 40*time.Minute)
+	if err := d.ingest(ctx, pipe, core.Event{
+		ID:         core.NewIDAt(snapAt),
+		Source:     "threads",
+		Kind:       core.KindSocialProfile,
+		App:        demoThreadsHandle,
+		OccurredAt: snapAt,
+		ObservedAt: snapAt,
+		Day:        p.date,
+		Quantity:   followers,
+		Silent:     true,
+		DedupeKey:  core.SocialSnapshotKey("threads", core.KindSocialProfile, "mira.builds", p.date, followers),
+		Payload:    profilePayload,
+	}); err != nil {
+		return err
+	}
+
+	if p.index > 0 {
+		prevRung := core.SocialFollowerMilestone(prevFollowers)
+		for _, rung := range core.SocialFollowerMilestones {
+			if rung > prevRung && followers >= rung {
+				mp, _ := json.Marshal(map[string]any{
+					"account":   demoThreadsHandle,
+					"followers": followers,
+					"milestone": rung,
+					"url":       demoThreadsURL,
+				})
+				at := p.day.Add(18*time.Hour + 30*time.Minute)
+				if err := d.ingest(ctx, pipe, core.Event{
+					ID:         core.NewIDAt(at),
+					Source:     "threads",
+					Kind:       core.KindFollowersMilestone,
+					App:        demoThreadsHandle,
+					OccurredAt: at,
+					ObservedAt: at,
+					Day:        p.date,
+					Quantity:   rung,
+					DedupeKey:  fmt.Sprintf("threads:%s:mira.builds:%d", core.KindFollowersMilestone, rung),
+					Payload:    mp,
+				}); err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	var dayViews, dayEng, postCount int
+	isBreakout := p.span > 20 && p.index == p.span-11
+	if isBreakout || rng.Float64() < 0.40 {
+		postCount = 1
+		pub := p.day.Add(14*time.Hour + time.Duration(rng.IntN(50))*time.Minute)
+		postID := fmt.Sprintf("demo-th-%s-1", p.date)
+		views := int((650 + float64(rng.IntN(2200))) * (0.5 + p.progress()*1.25))
+		if isBreakout {
+			views = 18_500 + rng.IntN(12_000)
+		}
+		likes := max(5, int(float64(views)*(0.032+rng.Float64()*0.02)))
+		replies := max(1, likes/9)
+		reposts := max(1, likes/11)
+		quotes := max(0, likes/24)
+
+		sp := core.SocialPost{
+			PostID:      postID,
+			Account:     demoThreadsHandle,
+			Text:        demoThreadsPostTexts[p.index%len(demoThreadsPostTexts)],
+			URL:         fmt.Sprintf("%s/post/%s", demoThreadsURL, postID),
+			PublishedAt: pub,
+			Impressions: views,
+			Likes:       likes,
+			Replies:     replies,
+			Reposts:     reposts,
+			Quotes:      quotes,
+		}
+		postPayload, err := json.Marshal(sp)
+		if err != nil {
+			return fmt.Errorf("demo: encode threads social post: %w", err)
+		}
+		dayViews = views
+		dayEng = sp.Engagements()
+
+		if err := d.ingest(ctx, pipe, core.Event{
+			ID:         core.NewIDAt(pub),
+			Source:     "threads",
+			Kind:       core.KindSocialPost,
+			App:        demoThreadsHandle,
+			OccurredAt: pub,
+			ObservedAt: pub,
+			Day:        p.date,
+			Quantity:   views,
+			Silent:     true,
+			DedupeKey:  core.SocialSnapshotKey("threads", core.KindSocialPost, postID, p.date, views, likes, replies, reposts, quotes, 0),
+			Payload:    postPayload,
+		}); err != nil {
+			return err
+		}
+		if isBreakout && p.index > 0 {
+			dropAt := pub.Add(2 * time.Hour)
+			if err := d.ingest(ctx, pipe, core.Event{
+				ID:         core.NewIDAt(dropAt),
+				Source:     "threads",
+				Kind:       core.KindPostBreakout,
+				App:        demoThreadsHandle,
+				OccurredAt: dropAt,
+				ObservedAt: dropAt,
+				Day:        p.date,
+				Quantity:   views,
+				DedupeKey:  fmt.Sprintf("threads:%s:%s", core.KindPostBreakout, postID),
+				Payload:    postPayload,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+
+	if p.index > 0 {
+		sum := core.SocialDaySummary{
+			Account:      demoThreadsHandle,
+			URL:          demoThreadsURL,
+			Followers:    followers,
+			NetFollowers: netFollowers,
+			Posts:        postCount,
+			Impressions:  dayViews,
+			Engagements:  dayEng,
+		}
+		sumPayload, err := json.Marshal(sum)
+		if err != nil {
+			return fmt.Errorf("demo: encode threads social day summary: %w", err)
+		}
+		at := p.day.Add(23*time.Hour + 57*time.Minute)
+		if err := d.ingest(ctx, pipe, core.Event{
+			ID:         core.NewIDAt(at),
+			Source:     "threads",
+			Kind:       core.KindSocialDay,
+			App:        demoThreadsHandle,
+			OccurredAt: at,
+			ObservedAt: at,
+			Day:        p.date,
+			Quantity:   max(netFollowers, 0),
+			Chest:      true,
+			DedupeKey:  fmt.Sprintf("threads:%s:mira.builds:%s", core.KindSocialDay, p.date),
+			Payload:    sumPayload,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var demoTikTokPostTexts = []string{
+	"POV: watching your indie app's daily chest open live instead of refreshing App Store Connect",
+	"60-second breakdown of how I self-host analytics for 3 apps on a single $6 VPS",
+	"Rebuilding our onboarding from 6 screens to 2 (before vs after conversion rates)",
+	"Day in the life of a solo app founder shipping an iOS widget update in one evening",
+	"Why I moved from 5 SaaS dashboards to one tiny Go + SQLite binary",
+	"Fixing a crash bug that only happened on Tuesdays — indie dev detective story",
+}
+
+func (d *Demo) tiktokSocialRNG(index int) *rand.Rand {
+	h := fnv.New64a()
+	fmt.Fprintf(h, "%d:tiktok-social:%d", d.opts.Seed, index)
+	s1 := h.Sum64()
+	fmt.Fprintf(h, ":2")
+	s2 := h.Sum64()
+	return rand.New(rand.NewPCG(s1, s2))
+}
+
+func (d *Demo) tiktokSocialStateAt(index, span int) (followers, following, videos int) {
+	if index < 0 {
+		return 310, 95, 22
+	}
+	f := 310.0
+	fg := 95.0
+	vid := 22
+	for i := 0; i <= index; i++ {
+		rng := d.tiktokSocialRNG(i)
+		prog := 0.0
+		if span > 1 {
+			prog = float64(i) / float64(span-1)
+		}
+		gain := 4.5 + 14.0*prog + rng.Float64()*6.0
+		if span > 20 && (i == span-7 || i == span-26) {
+			gain += 120 + rng.Float64()*60
+		}
+		f += gain
+		if rng.Float64() < 0.25 {
+			fg += 1
+		}
+		if rng.Float64() < 0.35 || (span > 20 && (i == span-7 || i == span-26)) {
+			vid++
+		}
+	}
+	return int(math.Round(f)), int(math.Round(fg)), vid
+}
+
+func (d *Demo) tiktokSocialDay(ctx context.Context, pipe *pipeline.Pipeline, p dayPlan) error {
+	followers, following, totalVideos := d.tiktokSocialStateAt(p.index, p.span)
+	prevFollowers, _, _ := d.tiktokSocialStateAt(p.index-1, p.span)
+	netFollowers := followers - prevFollowers
+
+	rng := d.tiktokSocialRNG(p.index)
+	_ = rng.Float64()
+
+	profile := core.SocialProfile{
+		Account:     demoTikTokHandle,
+		AccountID:   "demo-tt-1",
+		DisplayName: demoTikTokDisplayName,
+		URL:         demoTikTokURL,
+		Followers:   followers,
+		Following:   following,
+		Posts:       totalVideos,
+	}
+	profilePayload, err := json.Marshal(profile)
+	if err != nil {
+		return fmt.Errorf("demo: encode tiktok social profile: %w", err)
+	}
+	snapAt := p.day.Add(22*time.Hour + 50*time.Minute)
+	if err := d.ingest(ctx, pipe, core.Event{
+		ID:         core.NewIDAt(snapAt),
+		Source:     "tiktok",
+		Kind:       core.KindSocialProfile,
+		App:        demoTikTokHandle,
+		OccurredAt: snapAt,
+		ObservedAt: snapAt,
+		Day:        p.date,
+		Quantity:   followers,
+		Silent:     true,
+		DedupeKey:  core.SocialSnapshotKey("tiktok", core.KindSocialProfile, "mira_builds", p.date, followers, following, totalVideos),
+		Payload:    profilePayload,
+	}); err != nil {
+		return err
+	}
+
+	if p.index > 0 {
+		prevRung := core.SocialFollowerMilestone(prevFollowers)
+		for _, rung := range core.SocialFollowerMilestones {
+			if rung > prevRung && followers >= rung {
+				mp, _ := json.Marshal(map[string]any{
+					"account":   demoTikTokHandle,
+					"followers": followers,
+					"milestone": rung,
+					"url":       demoTikTokURL,
+				})
+				at := p.day.Add(20 * time.Hour)
+				if err := d.ingest(ctx, pipe, core.Event{
+					ID:         core.NewIDAt(at),
+					Source:     "tiktok",
+					Kind:       core.KindFollowersMilestone,
+					App:        demoTikTokHandle,
+					OccurredAt: at,
+					ObservedAt: at,
+					Day:        p.date,
+					Quantity:   rung,
+					DedupeKey:  fmt.Sprintf("tiktok:%s:mira_builds:%d", core.KindFollowersMilestone, rung),
+					Payload:    mp,
+				}); err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	var dayViews, dayEng, postCount int
+	isBreakout := p.span > 20 && (p.index == p.span-7 || p.index == p.span-26)
+	if isBreakout || rng.Float64() < 0.35 {
+		postCount = 1
+		pub := p.day.Add(17*time.Hour + time.Duration(rng.IntN(45))*time.Minute)
+		postID := fmt.Sprintf("demo-tt-%s-1", p.date)
+		views := int((1400 + float64(rng.IntN(4800))) * (0.5 + p.progress()*1.35))
+		if isBreakout {
+			views = 32_000 + rng.IntN(28_000)
+		}
+		likes := max(12, int(float64(views)*(0.055+rng.Float64()*0.03)))
+		comments := max(1, likes/18)
+		shares := max(1, likes/14)
+
+		sp := core.SocialPost{
+			PostID:      postID,
+			Account:     demoTikTokHandle,
+			Text:        demoTikTokPostTexts[p.index%len(demoTikTokPostTexts)],
+			URL:         fmt.Sprintf("%s/video/%s", demoTikTokURL, postID),
+			PublishedAt: pub,
+			Impressions: views,
+			Likes:       likes,
+			Replies:     comments,
+			Reposts:     shares,
+		}
+		postPayload, err := json.Marshal(sp)
+		if err != nil {
+			return fmt.Errorf("demo: encode tiktok social post: %w", err)
+		}
+		dayViews = views
+		dayEng = sp.Engagements()
+
+		if err := d.ingest(ctx, pipe, core.Event{
+			ID:         core.NewIDAt(pub),
+			Source:     "tiktok",
+			Kind:       core.KindSocialPost,
+			App:        demoTikTokHandle,
+			OccurredAt: pub,
+			ObservedAt: pub,
+			Day:        p.date,
+			Quantity:   views,
+			Silent:     true,
+			DedupeKey:  core.SocialSnapshotKey("tiktok", core.KindSocialPost, postID, p.date, views, likes, comments, shares, 0, 0),
+			Payload:    postPayload,
+		}); err != nil {
+			return err
+		}
+		if isBreakout && p.index > 0 {
+			dropAt := pub.Add(2 * time.Hour)
+			if err := d.ingest(ctx, pipe, core.Event{
+				ID:         core.NewIDAt(dropAt),
+				Source:     "tiktok",
+				Kind:       core.KindPostBreakout,
+				App:        demoTikTokHandle,
+				OccurredAt: dropAt,
+				ObservedAt: dropAt,
+				Day:        p.date,
+				Quantity:   views,
+				DedupeKey:  fmt.Sprintf("tiktok:%s:%s", core.KindPostBreakout, postID),
+				Payload:    postPayload,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+
+	if p.index > 0 {
+		sum := core.SocialDaySummary{
+			Account:      demoTikTokHandle,
+			URL:          demoTikTokURL,
+			Followers:    followers,
+			NetFollowers: netFollowers,
+			Following:    following,
+			Posts:        postCount,
+			Impressions:  dayViews,
+			Engagements:  dayEng,
+		}
+		sumPayload, err := json.Marshal(sum)
+		if err != nil {
+			return fmt.Errorf("demo: encode tiktok social day summary: %w", err)
+		}
+		at := p.day.Add(23*time.Hour + 58*time.Minute)
+		if err := d.ingest(ctx, pipe, core.Event{
+			ID:         core.NewIDAt(at),
+			Source:     "tiktok",
+			Kind:       core.KindSocialDay,
+			App:        demoTikTokHandle,
+			OccurredAt: at,
+			ObservedAt: at,
+			Day:        p.date,
+			Quantity:   max(netFollowers, 0),
+			Chest:      true,
+			DedupeKey:  fmt.Sprintf("tiktok:%s:mira_builds:%s", core.KindSocialDay, p.date),
 			Payload:    sumPayload,
 		}); err != nil {
 			return err

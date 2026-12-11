@@ -99,6 +99,7 @@
 
   function goalMetricLabel(goal: SocialGoal): string {
     if (goal.metric === 'followers') return m.brand_goal_followers()
+    if (goal.metric === 'impressions_30d') return m.brand_goal_impressions_30d()
     if (goal.metric === 'impressions_90d') return m.brand_goal_impressions_90d()
     if (goal.metric === 'subscribers') return m.brand_goal_subscribers()
     if (goal.metric === 'watch_hours_365d') return m.brand_goal_watch_hours_365d()

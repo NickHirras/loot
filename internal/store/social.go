@@ -52,6 +52,7 @@ func (s *Store) Social(ctx context.Context, from, to string) (core.SocialReport,
 
 	prevFrom := core.DayOf(start.AddDate(0, 0, -n))
 	prevTo := core.DayOf(start.AddDate(0, 0, -1))
+	rolling30From := core.DayOf(end.AddDate(0, 0, -29))
 	rolling90From := core.DayOf(end.AddDate(0, 0, -89))
 
 	profiles, err := s.socialProfiles(ctx, to)
@@ -413,6 +414,12 @@ func (s *Store) Social(ctx context.Context, from, to string) (core.SocialReport,
 		ai, hasAcct := acctIndex[k]
 		usePostViews := !acctHasDayViews[k]
 
+		if usePostViews && row.day >= rolling30From && row.day <= to {
+			rep.Totals.Impressions30d += p.Impressions
+			if hasAcct {
+				rep.Accounts[ai].Impressions30d += p.Impressions
+			}
+		}
 		if usePostViews && row.day >= rolling90From && row.day <= to {
 			rep.Totals.Impressions90d += p.Impressions
 			if hasAcct {
@@ -838,6 +845,16 @@ func socialGoalsFor(a core.SocialAccount) []core.SocialGoal {
 			goals = append(goals, makeGoal(a, "YouTube Partner (Ad Revenue)", "shorts_views_90d", a.ShortsViews90d, 10_000_000))
 		}
 		return goals
+	case "tiktok":
+		return []core.SocialGoal{
+			makeGoal(a, "TikTok LIVE", "followers", a.Followers, 1_000),
+			makeGoal(a, "Creator Rewards Program", "followers", a.Followers, 10_000),
+			makeGoal(a, "Creator Rewards Program", "impressions_30d", a.Impressions30d, 100_000),
+		}
+	case "threads":
+		// Meta does not currently offer a public native monetization threshold
+		// on Threads; follower milestones still fire as drops.
+		return nil
 	default:
 		return nil
 	}

@@ -42,6 +42,8 @@ func Products() config.Products {
 			"instagram": {demoIGHandle},
 			"facebook":  {demoFBHandle},
 			"youtube":   {demoYTHandle},
+			"threads":   {demoThreadsHandle},
+			"tiktok":    {demoTikTokHandle},
 		},
 	})
 	return out

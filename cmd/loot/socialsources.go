@@ -7,6 +7,8 @@ import (
 	"github.com/nickhirras/loot/internal/config"
 	"github.com/nickhirras/loot/internal/sources/facebook"
 	"github.com/nickhirras/loot/internal/sources/instagram"
+	"github.com/nickhirras/loot/internal/sources/threads"
+	"github.com/nickhirras/loot/internal/sources/tiktok"
 	xsource "github.com/nickhirras/loot/internal/sources/x"
 	"github.com/nickhirras/loot/internal/sources/youtube"
 )
@@ -177,4 +179,119 @@ func youtubeChannelIDs(channels []config.YouTubeChannel) []string {
 		ids = append(ids, ch.ID)
 	}
 	return ids
+}
+
+func newThreads(c config.Threads, log *slog.Logger) (*threads.Source, error) {
+	token, err := config.Secret(c.AccessToken, c.AccessTokenPath)
+	if err != nil {
+		return nil, fmt.Errorf("access token: %w", err)
+	}
+	targets := make([]threads.AccountConfig, 0, len(c.Accounts))
+	for _, a := range c.Accounts {
+		var perTok string
+		if a.HasOwnToken() {
+			perTok, err = config.Secret(a.AccessToken, a.AccessTokenPath)
+			if err != nil {
+				return nil, fmt.Errorf("account %s access token: %w", a.ID, err)
+			}
+		}
+		targets = append(targets, threads.AccountConfig{
+			ID:          a.ID,
+			AccessToken: perTok,
+			BaseURL:     a.BaseURL,
+		})
+	}
+	return threads.New(threads.Options{
+		AccessToken:         token,
+		Targets:             targets,
+		APIVersion:          c.APIVersion,
+		BaseURL:             c.BaseURL,
+		PollInterval:        c.PollInterval,
+		TrackPosts:          c.TrackPosts,
+		PostWindowDays:      c.PostWindowDays,
+		MaxPostsPerPoll:     c.MaxPostsPerPoll,
+		BreakoutImpressions: c.BreakoutImpressions,
+		Logger:              log,
+	})
+}
+
+func newTikTok(c config.TikTok, log *slog.Logger) (*tiktok.Source, error) {
+	clientKey, err := config.Secret(c.ClientKey, c.ClientKeyPath)
+	if err != nil {
+		return nil, fmt.Errorf("client key: %w", err)
+	}
+	clientSecret, err := config.Secret(c.ClientSecret, c.ClientSecretPath)
+	if err != nil {
+		return nil, fmt.Errorf("client secret: %w", err)
+	}
+	accessToken, err := config.Secret(c.AccessToken, c.AccessTokenPath)
+	if err != nil {
+		return nil, fmt.Errorf("access token: %w", err)
+	}
+	refreshToken, err := config.Secret(c.RefreshToken, c.RefreshTokenPath)
+	if err != nil {
+		return nil, fmt.Errorf("refresh token: %w", err)
+	}
+
+	targets := make([]tiktok.AccountConfig, 0, len(c.Accounts))
+	for _, a := range c.Accounts {
+		var perAccess, perRefresh, perKey, perSecret string
+		if a.AccessToken != "" || a.AccessTokenPath != "" {
+			perAccess, err = config.Secret(a.AccessToken, a.AccessTokenPath)
+			if err != nil {
+				return nil, fmt.Errorf("account %s access token: %w", a.ID, err)
+			}
+		}
+		if a.RefreshToken != "" || a.RefreshTokenPath != "" {
+			perRefresh, err = config.Secret(a.RefreshToken, a.RefreshTokenPath)
+			if err != nil {
+				return nil, fmt.Errorf("account %s refresh token: %w", a.ID, err)
+			}
+		}
+		if a.ClientKey != "" || a.ClientKeyPath != "" {
+			perKey, err = config.Secret(a.ClientKey, a.ClientKeyPath)
+			if err != nil {
+				return nil, fmt.Errorf("account %s client key: %w", a.ID, err)
+			}
+		}
+		if a.ClientSecret != "" || a.ClientSecretPath != "" {
+			perSecret, err = config.Secret(a.ClientSecret, a.ClientSecretPath)
+			if err != nil {
+				return nil, fmt.Errorf("account %s client secret: %w", a.ID, err)
+			}
+		}
+		targets = append(targets, tiktok.AccountConfig{
+			ID:           a.ID,
+			AccessToken:  perAccess,
+			RefreshToken: perRefresh,
+			ClientKey:    perKey,
+			ClientSecret: perSecret,
+			BaseURL:      a.BaseURL,
+		})
+	}
+
+	return tiktok.New(tiktok.Options{
+		ClientKey:           clientKey,
+		ClientSecret:        clientSecret,
+		AccessToken:         accessToken,
+		RefreshToken:        refreshToken,
+		Targets:             targets,
+		BaseURL:             c.BaseURL,
+		PollInterval:        c.PollInterval,
+		TrackPosts:          c.TrackPosts,
+		PostWindowDays:      c.PostWindowDays,
+		MaxPostsPerPoll:     c.MaxPostsPerPoll,
+		BreakoutImpressions: c.BreakoutImpressions,
+		Logger:              log,
+	})
+}
+
+func tiktokAccountCount(c config.TikTok) int {
+	if len(c.Accounts) > 0 {
+		return len(c.Accounts)
+	}
+	if c.Configured() {
+		return 1
+	}
+	return 0
 }

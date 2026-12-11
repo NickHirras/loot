@@ -27,6 +27,8 @@ import (
 	"github.com/nickhirras/loot/internal/sources/revenuecat"
 	"github.com/nickhirras/loot/internal/sources/sentry"
 	"github.com/nickhirras/loot/internal/sources/snapcraft"
+	"github.com/nickhirras/loot/internal/sources/threads"
+	"github.com/nickhirras/loot/internal/sources/tiktok"
 	"github.com/nickhirras/loot/internal/sources/webhook"
 	xsource "github.com/nickhirras/loot/internal/sources/x"
 	"github.com/nickhirras/loot/internal/sources/youtube"
@@ -175,6 +177,22 @@ func runCheck(args []string) error {
 	if cfg.Sources.YouTube.Configured() {
 		src, err := newYouTube(cfg.Sources.YouTube, quiet)
 		c := candidate{name: youtube.Name, err: err, note: fmt.Sprintf("%d channel(s)", len(cfg.Sources.YouTube.Channels))}
+		if err == nil {
+			c.source = src
+		}
+		candidates = append(candidates, c)
+	}
+	if cfg.Sources.Threads.Configured() {
+		src, err := newThreads(cfg.Sources.Threads, quiet)
+		c := candidate{name: threads.Name, err: err, note: fmt.Sprintf("%d account(s)", len(cfg.Sources.Threads.Accounts))}
+		if err == nil {
+			c.source = src
+		}
+		candidates = append(candidates, c)
+	}
+	if cfg.Sources.TikTok.Configured() {
+		src, err := newTikTok(cfg.Sources.TikTok, quiet)
+		c := candidate{name: tiktok.Name, err: err, note: fmt.Sprintf("%d account(s)", tiktokAccountCount(cfg.Sources.TikTok))}
 		if err == nil {
 			c.source = src
 		}

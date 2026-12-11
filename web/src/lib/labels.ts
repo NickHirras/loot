@@ -385,6 +385,8 @@ const SOURCE_NAMES: Record<string, string> = {
   instagram: 'Instagram',
   facebook: 'Facebook',
   youtube: 'YouTube',
+  threads: 'Threads',
+  tiktok: 'TikTok',
 }
 
 export function sourceName(source: string): string {

@@ -296,6 +296,18 @@ func TestForBySource(t *testing.T) {
 			`{"url":"https://www.facebook.com/littletheta/posts/99"}`),
 			"https://www.facebook.com/littletheta/posts/99"},
 		{"facebook display name with spaces returns empty", ev("facebook", "social_day", "Little Theta", ""), ""},
+		{"threads handle", ev("threads", "followers_milestone", "@nick.builds", ""),
+			"https://www.threads.com/@nick.builds"},
+		{"threads post payload url wins", ev("threads", "post_breakout", "@nick.builds",
+			`{"url":"https://www.threads.com/@nick.builds/post/C9abc123"}`),
+			"https://www.threads.com/@nick.builds/post/C9abc123"},
+		{"threads leading dot rejected", ev("threads", "social_day", "@.bad", ""), ""},
+		{"tiktok handle", ev("tiktok", "followers_milestone", "@nick_builds", ""),
+			"https://www.tiktok.com/@nick_builds"},
+		{"tiktok video payload url wins", ev("tiktok", "post_breakout", "@nick_builds",
+			`{"url":"https://www.tiktok.com/@nick_builds/video/7401234567890"}`),
+			"https://www.tiktok.com/@nick_builds/video/7401234567890"},
+		{"tiktok slash rejected", ev("tiktok", "social_day", "nick/builds", ""), ""},
 
 		// --- no link -----------------------------------------------------
 		{"revenuecat", ev("revenuecat", "purchase", "com.example.sprocket",

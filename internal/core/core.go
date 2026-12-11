@@ -284,6 +284,8 @@ var sourceDisplayNames = map[string]string{
 	"instagram":           "Instagram",
 	"facebook":            "Facebook",
 	"youtube":             "YouTube",
+	"threads":             "Threads",
+	"tiktok":              "TikTok",
 	"loot":                "Loot",
 	"dev":                 "dev",
 }

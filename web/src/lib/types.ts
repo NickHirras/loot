@@ -1311,6 +1311,7 @@ export interface SocialTotals {
   posts_in_range: number
   impressions: number
   impressions_prev: number
+  impressions_30d?: number
   impressions_90d: number
   engagements: number
   engagement_rate: number
@@ -1344,6 +1345,7 @@ export interface SocialAccount {
   net_followers: number
   posts_in_range: number
   impressions: number
+  impressions_30d?: number
   impressions_90d: number
   engagements: number
   bookmarks: number

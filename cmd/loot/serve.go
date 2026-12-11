@@ -453,6 +453,24 @@ func runServe(args []string) error {
 			log.Info("youtube source configured", "channels", youtubeChannelIDs(cfg.Sources.YouTube.Channels))
 		}
 	}
+	if !cfg.Demo.Enabled && cfg.Sources.Threads.Configured() {
+		src, err := newThreads(cfg.Sources.Threads, log)
+		if err != nil {
+			log.Warn("threads source unavailable", "error", err)
+		} else {
+			sources = append(sources, src)
+			log.Info("threads source configured", "accounts", socialTargetIDs(cfg.Sources.Threads.Accounts))
+		}
+	}
+	if !cfg.Demo.Enabled && cfg.Sources.TikTok.Configured() {
+		src, err := newTikTok(cfg.Sources.TikTok, log)
+		if err != nil {
+			log.Warn("tiktok source unavailable", "error", err)
+		} else {
+			sources = append(sources, src)
+			log.Info("tiktok source configured", "accounts", tiktokAccountCount(cfg.Sources.TikTok))
+		}
+	}
 	if !cfg.Demo.Enabled && cfg.Sources.Sentry.Enabled {
 		src, err := sentry.New(cfg.Sources.Sentry, log)
 		if err != nil {

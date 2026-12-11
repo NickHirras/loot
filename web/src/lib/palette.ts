@@ -30,9 +30,11 @@ const ASSIGNED: Record<string, number> = {
   revenuecat: 2,
   x: 2,
   flathub: 3,
+  threads: 3,
   microsoftstore: 4,
   instagram: 4,
   snapcraft: 5,
+  tiktok: 5,
   dev: 4,
   loot: 5,
 }

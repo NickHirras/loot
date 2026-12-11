@@ -911,3 +911,124 @@ func TestSocialDailyBySourceBreakdown(t *testing.T) {
 		t.Fatalf("day2 revenue = %v, by_source = %+v", d2.RevenueBase, d2.RevenueBaseBySource)
 	}
 }
+
+func TestSocialThreadsAndTikTokGoalsAndBySourceSeries(t *testing.T) {
+	ctx := context.Background()
+	st := openSocialTestStore(t)
+	t0 := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+
+	insert := func(ev core.Event) {
+		t.Helper()
+		if _, err := st.InsertEvent(ctx, ev); err != nil {
+			t.Fatalf("insert %s: %v", ev.DedupeKey, err)
+		}
+	}
+
+	// Threads account: 1,400 followers (no native monetization goals invented).
+	insert(core.Event{
+		ID: core.NewIDAt(t0), Source: "threads", Kind: core.KindSocialProfile,
+		App: "@nick.threads", Product: "Brand", OccurredAt: t0, ObservedAt: t0,
+		Day: "2026-12-10", Quantity: 1400, Silent: true,
+		DedupeKey: "threads:social_profile:nick.threads:2026-12-10:1",
+		Payload:   mustJSON(t, core.SocialProfile{Account: "@nick.threads", Followers: 1400}),
+	})
+	insert(core.Event{
+		ID: core.NewIDAt(t0.Add(time.Minute)), Source: "threads", Kind: core.KindSocialPost,
+		App: "@nick.threads", Product: "Brand", OccurredAt: t0, ObservedAt: t0,
+		Day: "2026-12-10", Quantity: 4200, Silent: true,
+		DedupeKey: "threads:social_post:th1:2026-12-10:1",
+		Payload: mustJSON(t, core.SocialPost{
+			PostID:      "th1",
+			Account:     "@nick.threads",
+			Text:        "Shipping Threads tracking in Loot",
+			URL:         "https://www.threads.com/@nick.threads/post/th1",
+			PublishedAt: t0,
+			Impressions: 4200,
+			Likes:       180,
+			Replies:     22,
+			Reposts:     35,
+			Quotes:      8,
+		}),
+	})
+
+	// TikTok account: 2,500 followers (meets LIVE 1k, below Creator Rewards 10k).
+	insert(core.Event{
+		ID: core.NewIDAt(t0.Add(2 * time.Minute)), Source: "tiktok", Kind: core.KindSocialProfile,
+		App: "@nick_tok", Product: "Brand", OccurredAt: t0, ObservedAt: t0,
+		Day: "2026-12-10", Quantity: 2500, Silent: true,
+		DedupeKey: "tiktok:social_profile:nick_tok:2026-12-10:1",
+		Payload:   mustJSON(t, core.SocialProfile{Account: "@nick_tok", Followers: 2500, Following: 120, Posts: 42}),
+	})
+	// One TikTok video inside 30d window (85k views) and one outside 30d window
+	// (40k views, 45 days ago) to verify Impressions30d vs Impressions90d.
+	insert(core.Event{
+		ID: core.NewIDAt(t0.Add(3 * time.Minute)), Source: "tiktok", Kind: core.KindSocialPost,
+		App: "@nick_tok", Product: "Brand", OccurredAt: t0, ObservedAt: t0,
+		Day: "2026-12-10", Quantity: 85000, Silent: true,
+		DedupeKey: "tiktok:social_post:tt1:2026-12-10:1",
+		Payload: mustJSON(t, core.SocialPost{
+			PostID:      "tt1",
+			Account:     "@nick_tok",
+			Text:        "60s indie dev breakdown",
+			URL:         "https://www.tiktok.com/@nick_tok/video/1",
+			PublishedAt: t0,
+			Impressions: 85000,
+			Likes:       4200,
+			Replies:     190,
+			Reposts:     310,
+		}),
+	})
+	oldTime := t0.AddDate(0, 0, -45)
+	insert(core.Event{
+		ID: core.NewIDAt(t0.Add(4 * time.Minute)), Source: "tiktok", Kind: core.KindSocialPost,
+		App: "@nick_tok", Product: "Brand", OccurredAt: oldTime, ObservedAt: t0,
+		Day: "2026-10-26", Quantity: 40000, Silent: true,
+		DedupeKey: "tiktok:social_post:tt_old:2026-10-26:1",
+		Payload: mustJSON(t, core.SocialPost{
+			PostID:      "tt_old",
+			Account:     "@nick_tok",
+			Text:        "Older clip",
+			PublishedAt: oldTime,
+			Impressions: 40000,
+			Likes:       1200,
+		}),
+	})
+
+	rep, err := st.Scoped("Brand").Social(ctx, "2026-12-01", "2026-12-10")
+	if err != nil {
+		t.Fatalf("social: %v", err)
+	}
+	if len(rep.Accounts) != 2 {
+		t.Fatalf("expected 2 accounts (threads + tiktok), got %d", len(rep.Accounts))
+	}
+	if rep.Accounts[0].Source != "threads" || rep.Accounts[0].SourceName != "Threads" {
+		t.Fatalf("unexpected first account: %+v", rep.Accounts[0])
+	}
+	ttAcc := rep.Accounts[1]
+	if ttAcc.Source != "tiktok" || ttAcc.SourceName != "TikTok" {
+		t.Fatalf("unexpected second account: %+v", ttAcc)
+	}
+	if ttAcc.Impressions30d != 85000 || ttAcc.Impressions90d != 125000 {
+		t.Fatalf("tiktok rolling views = 30d:%d 90d:%d, want 85000 / 125000", ttAcc.Impressions30d, ttAcc.Impressions90d)
+	}
+	// Verify stacked chart per-platform maps include both threads and tiktok.
+	lastDay := rep.Days[len(rep.Days)-1]
+	if lastDay.FollowersBySource["threads"] != 1400 || lastDay.FollowersBySource["tiktok"] != 2500 {
+		t.Fatalf("unexpected followers_by_source: %+v", lastDay.FollowersBySource)
+	}
+	if lastDay.ImpressionsBySource["threads"] != 4200 || lastDay.ImpressionsBySource["tiktok"] != 85000 {
+		t.Fatalf("unexpected impressions_by_source: %+v", lastDay.ImpressionsBySource)
+	}
+	if len(rep.Goals) != 3 {
+		t.Fatalf("expected 3 goals (all TikTok, none for Threads), got %d: %+v", len(rep.Goals), rep.Goals)
+	}
+	if rep.Goals[0].Program != "TikTok LIVE" || !rep.Goals[0].Met {
+		t.Fatalf("unexpected TikTok LIVE goal: %+v", rep.Goals[0])
+	}
+	if rep.Goals[1].Program != "Creator Rewards Program" || rep.Goals[1].Metric != "followers" || rep.Goals[1].Met {
+		t.Fatalf("unexpected TikTok followers goal: %+v", rep.Goals[1])
+	}
+	if rep.Goals[2].Program != "Creator Rewards Program" || rep.Goals[2].Metric != "impressions_30d" || rep.Goals[2].Current != 85000 || rep.Goals[2].Target != 100000 || rep.Goals[2].Met {
+		t.Fatalf("unexpected TikTok 30d views goal: %+v", rep.Goals[2])
+	}
+}
