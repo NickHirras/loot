@@ -55,19 +55,19 @@
           </strong>
         {/if}
       </div>
-      {#if a.has_ledger}
+      {#if a.recorded_days > 0}
         <div class="figure">{money(a.revenue)}</div>
         <small>
           {a.comparable
             ? m.fb_vs({ value: money(a.previous_revenue) })
-            : m.fb_partial({ n: a.reported_days })}
+            : m.fb_partial({ n: a.recorded_days })}
         </small>
       {:else}
         <p>{m.fb_norevenue()}</p>
       {/if}
       <div class="facts">
         {#if a.downloads != null}<div>{m.fb_downloads()}<b>{count(a.downloads)}</b></div>{/if}
-        {#if a.has_ledger && (a.units || a.refunds || a.downloads != null)}
+        {#if a.recorded_days > 0 && (a.units || a.refunds || a.downloads != null)}
           <div>{m.fb_units()}<b>{integer(a.units)}</b></div>
           <div>{m.fb_refunds()}<b>{integer(a.refunds)}</b></div>
         {/if}

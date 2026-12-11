@@ -449,3 +449,16 @@
     font-size: 15px;
   }
 }
+
+.founder .drivers.recorded a {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.founder .drivers.recorded b {
+  min-width: 76px;
+  color: var(--text);
+}
+.founder .usage label {
+  display: block;
+  margin-top: 12px;
+  color: var(--violet);
+}

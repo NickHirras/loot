@@ -90,7 +90,18 @@
             </a>
           </div>
         </div>
-        {#if comparison.length > 1 && !scope.active}
+        {#if !total.comparable && total.has_ledger}
+          <div class="drivers recorded">
+            <div class="kicker">{m.fb_recorded()}</div>
+            {#each brief.apps.filter((a) => a.has_ledger) as a}
+              <a href={withApp('#/apps', a.app)}>
+                <span>{a.app || m.fb_other()}</span>
+                <small>{a.recorded_days}/28 {m.fb_days()}</small>
+                <b>{a.recorded_days ? money(a.revenue) : '—'}</b>
+              </a>
+            {/each}
+          </div>
+        {:else if comparison.length > 1 && !scope.active}
           <div class="drivers">
             <div class="kicker">{m.fb_drivers()}</div>
             {#each comparison as row}
@@ -201,6 +212,11 @@
               <span class="kicker">{m.fb_pace()} ↗</span>
               <strong>{money(total.pace_30)}</strong>
               <small>{m.fb_assumption()}</small>
+            </a>
+          {:else if total.recorded_days > 0}
+            <a class="signal" href={scope.link('#/plan')}>
+              <strong>{m.fb_modelpace()} ↗</strong>
+              <small>{m.fb_incomplete()}</small>
             </a>
           {/if}
           {#if total.active != null}

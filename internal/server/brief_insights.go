@@ -194,7 +194,16 @@ func (b *Brief) explain() {
 		b.Summary = "Connect a store or check its last sync. Missing reports don’t mean zero sales."
 	case !t.Comparable:
 		b.Headline = "Your revenue so far"
-		b.Summary = fmt.Sprintf("The ledger shows %s in four weeks. All sources reported on %d of 28 days. The trend is still uncertain.", b.money(t.Revenue), t.ReportedDays)
+		b.Summary = fmt.Sprintf("The ledger shows %s across %d days with records in the last four weeks. A blank day could mean no sales or a missing report.", b.money(t.Revenue), t.RecordedDays)
+		if t.RecordedDays == 0 {
+			b.Headline = "No ledger rows in the latest four weeks"
+			b.Summary = "Check when each store last reported before treating missing sales as zero."
+		} else if t.PreviousRecordedDays > 0 {
+			b.Summary = fmt.Sprintf("You recorded %s this period and %s in the previous four weeks. Gaps in the reports make the growth rate uncertain.", b.money(t.Revenue), b.money(t.PreviousRevenue))
+		}
+		if t.Downloads != nil {
+			b.Summary += fmt.Sprintf(" Stores recorded %s downloads this period.", core.HumanInt(int64(*t.Downloads)))
+		}
 		if t.Pace30 != nil {
 			b.Summary = fmt.Sprintf("You recorded %s in four weeks. That’s about %s over 30 days if the same pace continues. There isn’t a full earlier period to compare.", b.money(t.Revenue), b.money(*t.Pace30))
 		}

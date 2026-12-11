@@ -134,7 +134,7 @@ func TestBriefCoverageAndPrivacy(t *testing.T) {
 	profile(1, 125)
 	profile(29, 100)
 	b := readBrief(t, h, "A")
-	if b.Total.Comparable || b.Total.Pace30 != nil || b.Total.Active != nil || len(b.Warnings) == 0 || b.Total.LowReviews != 1 || b.Total.Rating == nil || *b.Total.Rating != 1 {
+	if b.Total.RecordedDays != 1 || b.Total.PreviousRecordedDays != 0 || b.Total.Comparable || b.Total.Pace30 != nil || b.Total.Active != nil || len(b.Warnings) == 0 || b.Total.LowReviews != 1 || b.Total.Rating == nil || *b.Total.Rating != 1 {
 		t.Fatalf("incomplete ledger: %+v", b)
 	}
 	if b.Social != nil || b.Ads == nil || b.Ads.Spend == nil || *b.Ads.Spend != 25 || b.Ads.Conversions != nil || len(b.Alerts) != 1 || b.Alerts[0].Tab != "road" {

@@ -55,6 +55,8 @@ Use Apps to enter a daily report, or post a JSON object to `POST /api/usage`. Us
 
 Open **Plan** to adjust the daily revenue assumption over 30, 90 or 365 days. The slider changes the baseline once. A 10% increase projects 110% of the recent daily amount every day, without compounding. A separate subscription scenario takes net additions every 30 days. Neither scenario changes stored data.
 
+For a sparse ledger, Overview shows the recorded totals with counts of days that had entries. A day with at least one entry can still be missing another store’s report. You can explicitly count missing entries as zero for a scenario in Plan. This applies to that view only. It never changes the automatic pace, recommendations, goal progress or data sent to a model. No scenario is offered without any ledger activity in the current period.
+
 Choose **Add entry** to record a 30-day revenue goal, a one-off expense, an experiment, a release, business context or a note. The current app selector sets the scope. All-app context appears in every product's plan. A portfolio expense stays with the portfolio, so Loot never allocates shared costs arbitrarily.
 
 - **Goal progress** compares current 30-day pace with the target. The date records your deadline. Loot does not assume revenue will grow to meet it.

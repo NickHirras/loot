@@ -31,35 +31,37 @@ type Brief struct {
 }
 
 type Business struct {
-	App               string        `json:"app"`
-	HasLedger         bool          `json:"has_ledger"`
-	ReportedDays      int           `json:"reported_days"`
-	Revenue           float64       `json:"revenue"`
-	PreviousRevenue   float64       `json:"previous_revenue"`
-	Units             int           `json:"units"`
-	PreviousUnits     int           `json:"previous_units"`
-	Refunds           int           `json:"refunds"`
-	PreviousRefunds   int           `json:"previous_refunds"`
-	Weeks             [8]float64    `json:"weeks"`
-	Sources           []BriefSource `json:"sources"`
-	Comparable        bool          `json:"comparable"`
-	Pace30            *float64      `json:"pace_30"`
-	Active            *int          `json:"active"`
-	PreviousActive    *int          `json:"previous_active"`
-	ActiveAsOf        *string       `json:"active_as_of"`
-	Renewals          *int          `json:"renewals"`
-	Cancellations     *int          `json:"cancellations"`
-	Expirations       *int          `json:"expirations"`
-	NewPurchases      *int          `json:"new_purchases"`
-	Rating            *float64      `json:"rating"`
-	Ratings           int           `json:"ratings"`
-	LowReviews        int           `json:"low_reviews"`
-	Downloads         *int          `json:"downloads"`
-	PreviousDownloads *int          `json:"previous_downloads"`
-	MRR               *float64      `json:"mrr"`
-	PreviousMRR       *float64      `json:"previous_mrr"`
-	MRRAsOf           *string       `json:"mrr_as_of"`
-	Usage             *BriefUsage   `json:"usage"`
+	App                  string        `json:"app"`
+	HasLedger            bool          `json:"has_ledger"`
+	RecordedDays         int           `json:"recorded_days"`
+	PreviousRecordedDays int           `json:"previous_recorded_days"`
+	ReportedDays         int           `json:"reported_days"`
+	Revenue              float64       `json:"revenue"`
+	PreviousRevenue      float64       `json:"previous_revenue"`
+	Units                int           `json:"units"`
+	PreviousUnits        int           `json:"previous_units"`
+	Refunds              int           `json:"refunds"`
+	PreviousRefunds      int           `json:"previous_refunds"`
+	Weeks                [8]float64    `json:"weeks"`
+	Sources              []BriefSource `json:"sources"`
+	Comparable           bool          `json:"comparable"`
+	Pace30               *float64      `json:"pace_30"`
+	Active               *int          `json:"active"`
+	PreviousActive       *int          `json:"previous_active"`
+	ActiveAsOf           *string       `json:"active_as_of"`
+	Renewals             *int          `json:"renewals"`
+	Cancellations        *int          `json:"cancellations"`
+	Expirations          *int          `json:"expirations"`
+	NewPurchases         *int          `json:"new_purchases"`
+	Rating               *float64      `json:"rating"`
+	Ratings              int           `json:"ratings"`
+	LowReviews           int           `json:"low_reviews"`
+	Downloads            *int          `json:"downloads"`
+	PreviousDownloads    *int          `json:"previous_downloads"`
+	MRR                  *float64      `json:"mrr"`
+	PreviousMRR          *float64      `json:"previous_mrr"`
+	MRRAsOf              *string       `json:"mrr_as_of"`
+	Usage                *BriefUsage   `json:"usage"`
 }
 
 type BriefSource struct {
@@ -204,6 +206,13 @@ func (b *Brief) businesses(ctx context.Context, st *store.Store, ledger []store.
 	apply := func(a *Business, c *coverage, n int) {
 		a.Comparable = n > 0
 		for i, count := range c.days {
+			if count > 0 {
+				if i < briefDays {
+					a.PreviousRecordedDays++
+				} else {
+					a.RecordedDays++
+				}
+			}
 			if count < n {
 				a.Comparable = false
 			}

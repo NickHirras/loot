@@ -19,6 +19,8 @@ export interface Brief {
 export interface Business {
   app: string
   has_ledger: boolean
+  recorded_days: number
+  previous_recorded_days: number
   reported_days: number
   revenue: number
   previous_revenue: number

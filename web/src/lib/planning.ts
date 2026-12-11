@@ -54,7 +54,7 @@ export function newEntry(kind: Kind, app: string): Entry {
   }
 }
 
-export function projection(b: Business, days: number, change: number) {
-  if (b.pace_30 == null || !Number.isFinite(change)) return null
+export function projection(b: Business, days: number, change: number, assumeZero = false) {
+  if ((!assumeZero && b.pace_30 == null) || !b.recorded_days || !Number.isFinite(change)) return null
   return (b.revenue / 28) * days * (1 + change / 100)
 }

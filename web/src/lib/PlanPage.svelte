@@ -7,6 +7,7 @@
   import type { Brief } from './brief'
   import { newEntry, projection, type Entry, type Kind, type Plan } from './planning'
   let { plan, brief, refresh }: { plan: Plan; brief: Brief; refresh: () => Promise<void> } = $props()
+  let assumeZero = $state(false)
   let shift = $state(0)
   let days = $state(30)
   let adjustment = $state(0)
@@ -22,7 +23,7 @@
       note: params.get('note') ?? '',
     }
     history.replaceState(null, '', scope.link('#/plan'))
-    onMount(() => document.querySelector('.founder .log')?.scrollIntoView({block:'center'}))
+    onMount(() => document.querySelector('.founder .log')?.scrollIntoView({ block: 'center' }))
   }
   const kinds: Record<Kind, () => string> = {
     experiment: m.fb_test,
@@ -35,7 +36,7 @@
   const code = $derived(brief.display_currency)
   const money = (v: number) => currencyCompact(v, code)
   const base = $derived(brief.total)
-  const target = $derived(projection(base, days, shift))
+  const target = $derived(projection(base, days, shift, assumeZero))
   const expenses = $derived(
     plan.items.filter((i) => i.kind === 'expense' && i.day >= brief.from && i.day <= brief.to),
   )
@@ -75,9 +76,19 @@
         {#each [30, 90, 365] as d}<option value={d}>{d} {m.fb_days()}</option>{/each}
       </select>
     </div>
+    {#if base.pace_30 == null && base.recorded_days > 0}
+      <div class="usage">
+        <p>{m.fb_gaps({ n: base.recorded_days })}</p>
+        <label><input type="checkbox" bind:checked={assumeZero} /> {m.fb_assume()}</label>
+      </div>
+    {/if}
     {#if target !== null}
       <div class="figure">{money(target)}</div>
-      <small>{m.fb_baseline({ value: money(projection(base, days, 0) ?? 0) })}</small>
+      <small>
+        {base.pace_30 == null
+          ? m.fb_conditional()
+          : m.fb_baseline({ value: money(projection(base, days, 0, assumeZero) ?? 0) })}
+      </small>
       <label class="slider">
         {m.fb_shift()} <b>{shift > 0 ? '+' : ''}{shift}%</b>
         <input type="range" min="-100" max="200" step="5" bind:value={shift} />
@@ -90,7 +101,7 @@
           {m.tab_quests()} →
         </a>
       </div>
-    {:else}
+    {:else if !base.recorded_days}
       <p>{m.fb_nopace()}</p>
     {/if}
     {#if base.active != null}
@@ -110,10 +121,10 @@
   </section>
   <section class="sheet">
     <h3>{m.fb_balance()}</h3>
-    <div class="stat">{m.fb_revenue()}<b>{base.has_ledger ? money(base.revenue) : '—'}</b></div>
+    <div class="stat">{m.fb_revenue()}<b>{base.recorded_days ? money(base.revenue) : '—'}</b></div>
     <div class="stat">{m.fb_spend()}<b>{spend == null ? '—' : money(spend)}</b></div>
     <div class="stat">{m.fb_cost()}<b>{money(cost)}</b></div>
-    {#if base.has_ledger && !missing}
+    {#if base.recorded_days && !missing}
       <div class="stat">{m.fb_left()}<b>{money(base.revenue - cost - (spend ?? 0))}</b></div>
     {/if}
     <small>{missing ? m.fb_currency() : m.fb_exclusions()}</small>

@@ -40,7 +40,7 @@ The demo generates four months of activity for three fictional apps and a creato
 
 ## Read the brief
 
-Loot compares two four-week periods, each with the same mix of weekdays. It excludes today and allows for reporting delays. **Reporting notes** explains gaps and date changes. Missing data stays unknown. With enough history, the outlook extends the latest daily pace over your selected horizon.
+Loot compares two four-week periods, each with the same mix of weekdays. It excludes today and allows for reporting delays. **Reporting notes** explains gaps and date changes. Missing data stays unknown. With enough history, the outlook extends the latest daily pace over your selected horizon. If sales are occasional, **Plan** lets you test what the pace would be if blank days meant zero sales.
 
 <table>
 <tr>
@@ -109,7 +109,7 @@ docker run -d --name loot --restart unless-stopped \
   -p 127.0.0.1:8080:8080 \
   -v loot-data:/data \
   -v "$HOME/.config/loot:/etc/loot:ro" \
-  ghcr.io/nickhirras/loot:0.8.1 serve --config /etc/loot/loot.yaml
+  ghcr.io/nickhirras/loot:0.8.2 serve --config /etc/loot/loot.yaml
 ```
 
 The image supports Linux amd64 and arm64. Pin a version for predictable upgrades. Back up the SQLite database with its online backup API or stop Loot before copying the data directory. Keep configuration and credentials in a separate private backup. Reuse the data volume when replacing the container. Check `/api/healthz` and source status after restarting.
