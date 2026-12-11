@@ -13,7 +13,7 @@ function keepDist(): Plugin {
   return {
     name: 'loot-keep-dist',
     closeBundle() {
-      writeFileSync(resolve(__dirname, 'dist/.gitkeep'), '')
+      writeFileSync(resolve(import.meta.dirname, 'dist/.gitkeep'), '')
     },
   }
 }
@@ -29,7 +29,7 @@ function stampServiceWorker(): Plugin {
     name: 'loot-stamp-sw',
     apply: 'build',
     closeBundle() {
-      const sw = resolve(__dirname, 'dist/sw.js')
+      const sw = resolve(import.meta.dirname, 'dist/sw.js')
       const stamp = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14)
       writeFileSync(sw, readFileSync(sw, 'utf8').replace(/__LOOT_BUILD__/g, stamp))
     },
