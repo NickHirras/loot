@@ -315,6 +315,15 @@ func (s *Server) collectSourceInfos(ctx context.Context) ([]sourceInfo, error) {
 		if st, ok := states[src.Name()]; ok {
 			info.LastPollAt = st.LastPollAt
 			info.LastError = st.LastError
+			if reporter, ok := src.(core.TokenHealthReporter); ok && len(st.State) > 0 {
+				if th := reporter.TokenHealth(st.State, time.Now().UTC()); th != nil && th.Warning != "" {
+					info.TokenWarning = th.Warning
+					if !th.ExpiresAt.IsZero() {
+						exp := th.ExpiresAt.UTC()
+						info.TokenExpiresAt = &exp
+					}
+				}
+			}
 		}
 		if n, err := s.Store.EventCount(ctx, src.Name()); err == nil {
 			info.Events = n

@@ -308,6 +308,7 @@ type accountState struct {
 	AccessToken           string          `json:"access_token,omitempty"`
 	AccessTokenExpiresAt  time.Time       `json:"access_token_expires_at,omitempty"`
 	RefreshToken          string          `json:"refresh_token,omitempty"`
+	RefreshTokenExpiresAt time.Time       `json:"refresh_token_expires_at,omitempty"`
 	ConfiguredRefreshHash string          `json:"configured_refresh_hash,omitempty"`
 	Initialized           bool            `json:"initialized,omitempty"`
 	HighestMilestone      int             `json:"highest_milestone,omitempty"`
@@ -320,6 +321,51 @@ type accountState struct {
 	BreakoutSent          map[string]bool `json:"breakout_sent,omitempty"`
 }
 
+// TokenHealth reports the soonest-expiring TikTok refresh token within Loot's
+// warning window so the dashboard header can warn before re-authorization is
+// required.
+func (s *Source) TokenHealth(rawState []byte, now time.Time) *core.TokenHealth {
+	if len(rawState) == 0 {
+		return nil
+	}
+	var st pollState
+	if err := json.Unmarshal(rawState, &st); err != nil {
+		return nil
+	}
+	now = now.UTC()
+	var earliest *core.TokenHealth
+	for key, acc := range st.Accounts {
+		if acc.RefreshTokenExpiresAt.IsZero() {
+			continue
+		}
+		rem := acc.RefreshTokenExpiresAt.Sub(now)
+		if rem > core.TokenExpiryWarningWindow {
+			continue
+		}
+		daysLeft := max(0, int(rem.Hours()/24))
+		label := key
+		if acc.Username != "" {
+			label = "@" + acc.Username
+		}
+		var msg string
+		if rem <= 0 {
+			msg = fmt.Sprintf("%s refresh token expired on %s; re-authorize TikTok (see docs/sources/tiktok.md)", label, acc.RefreshTokenExpiresAt.UTC().Format(core.DayLayout))
+		} else {
+			msg = fmt.Sprintf("%s refresh token expires in %d day(s) (%s); re-authorize TikTok before then", label, daysLeft, acc.RefreshTokenExpiresAt.UTC().Format(core.DayLayout))
+		}
+		cand := &core.TokenHealth{
+			Account:   label,
+			ExpiresAt: acc.RefreshTokenExpiresAt.UTC(),
+			DaysLeft:  daysLeft,
+			Warning:   msg,
+		}
+		if earliest == nil || cand.ExpiresAt.Before(earliest.ExpiresAt) {
+			earliest = cand
+		}
+	}
+	return earliest
+}
+
 // ensureAccessToken returns a valid Bearer token for target, refreshing via
 // OAuth2 when needed and updating acc (including any rotated refresh_token).
 func (s *Source) ensureAccessToken(ctx context.Context, target resolvedAccount, acc *accountState, now time.Time, forceRefresh bool) (string, error) {
@@ -330,6 +376,7 @@ func (s *Source) ensureAccessToken(ctx context.Context, target resolvedAccount, 
 		if acc.ConfiguredRefreshHash != cfgHash {
 			acc.ConfiguredRefreshHash = cfgHash
 			acc.RefreshToken = target.refreshToken
+			acc.RefreshTokenExpiresAt = time.Time{}
 			acc.AccessToken = ""
 			acc.AccessTokenExpiresAt = time.Time{}
 		}
@@ -367,6 +414,9 @@ func (s *Source) ensureAccessToken(ctx context.Context, target resolvedAccount, 
 	}
 	if nextRFT := strings.TrimSpace(tr.RefreshToken); nextRFT != "" {
 		acc.RefreshToken = nextRFT
+	}
+	if tr.RefreshExpiresIn > 0 {
+		acc.RefreshTokenExpiresAt = now.Add(time.Duration(tr.RefreshExpiresIn) * time.Second)
 	}
 	if tr.OpenID != "" {
 		acc.OpenID = tr.OpenID
@@ -682,6 +732,33 @@ func (s *Source) Poll(ctx context.Context, rawState []byte) ([]core.Event, []byt
 		acc.LastDayFollowing = following
 		acc.LastDayPosts = videoCount
 		st.Accounts[stateKey] = acc
+
+		// 5. Proactive refresh-token expiry warning drop when <= 14 days remain.
+		if !acc.RefreshTokenExpiresAt.IsZero() {
+			rem := acc.RefreshTokenExpiresAt.Sub(now)
+			if rem > 0 && rem <= core.TokenExpiryWarningWindow {
+				daysLeft := max(1, int(rem.Hours()/24))
+				if bucket := core.TokenExpiryWarningBucket(daysLeft); bucket != "" {
+					expDay := acc.RefreshTokenExpiresAt.UTC().Format(core.DayLayout)
+					wp, _ := json.Marshal(map[string]any{
+						"account":    appName,
+						"expires_at": acc.RefreshTokenExpiresAt.UTC().Format(time.RFC3339),
+						"expires_on": expDay,
+						"days_left":  daysLeft,
+					})
+					events = append(events, core.Event{
+						Source:     Name,
+						Kind:       core.KindTokenExpiring,
+						App:        appName,
+						OccurredAt: now,
+						Day:        today,
+						Quantity:   daysLeft,
+						DedupeKey:  fmt.Sprintf("%s:%s:%s:%s:%s", Name, core.KindTokenExpiring, entityKey, expDay, bucket),
+						Payload:    wp,
+					})
+				}
+			}
+		}
 	}
 
 	nextState, err := json.Marshal(st)
@@ -725,6 +802,7 @@ func trimText(s string, maxRunes int) string {
 }
 
 var (
-	_ core.Source  = (*Source)(nil)
-	_ core.Checker = (*Source)(nil)
+	_ core.Source              = (*Source)(nil)
+	_ core.Checker             = (*Source)(nil)
+	_ core.TokenHealthReporter = (*Source)(nil)
 )

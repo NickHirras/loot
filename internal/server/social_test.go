@@ -95,3 +95,57 @@ func TestSocialEndpoint(t *testing.T) {
 		}
 	})
 }
+
+type expiringSource struct {
+	name string
+	exp  time.Time
+}
+
+func (e expiringSource) Name() string                { return e.name }
+func (e expiringSource) PollInterval() time.Duration { return 3 * time.Hour }
+func (e expiringSource) Poll(context.Context, []byte) ([]core.Event, []byte, error) {
+	return nil, nil, nil
+}
+func (e expiringSource) TokenHealth(state []byte, now time.Time) *core.TokenHealth {
+	if len(state) == 0 {
+		return nil
+	}
+	return &core.TokenHealth{
+		Account:   "@nick.hirras",
+		ExpiresAt: e.exp,
+		DaysLeft:  5,
+		Warning:   "@nick.hirras token expires in 5 day(s)",
+	}
+}
+
+func TestSourcesTokenHealthWarning(t *testing.T) {
+	h := newHarness(t, false)
+	exp := time.Now().UTC().Add(5 * 24 * time.Hour).Truncate(time.Second)
+	h.server.Sources = append(h.server.Sources, expiringSource{name: "threads", exp: exp})
+	if err := h.store.SetSourceState(context.Background(), "threads", []byte(`{"accounts":{}}`)); err != nil {
+		t.Fatal(err)
+	}
+
+	resp, body := h.get(t, "/api/sources")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d", resp.StatusCode)
+	}
+	sources, _ := body["sources"].([]any)
+	found := false
+	for _, raw := range sources {
+		m, _ := raw.(map[string]any)
+		if m["name"] != "threads" {
+			continue
+		}
+		found = true
+		if m["token_warning"] != "@nick.hirras token expires in 5 day(s)" {
+			t.Errorf("token_warning = %v", m["token_warning"])
+		}
+		if m["token_expires_at"] != exp.Format(time.RFC3339) {
+			t.Errorf("token_expires_at = %v, want %v", m["token_expires_at"], exp.Format(time.RFC3339))
+		}
+	}
+	if !found {
+		t.Fatal("threads source not found in /api/sources")
+	}
+}

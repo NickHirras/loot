@@ -32,6 +32,12 @@ const (
 	defaultMaxPostsPerPoll     = 25
 	defaultBreakoutImpressions = 10_000
 	maxPostTextRunes           = 200
+	// Meta requires a long-lived Threads token to be at least 24 hours old
+	// before /refresh_access_token accepts it. We wait 25h for clock skew,
+	// then refresh automatically once 30 days or fewer remain on its 60-day TTL.
+	tokenMinRefreshAge   = 25 * time.Hour
+	tokenRefreshLeadTime = 30 * 24 * time.Hour
+	defaultTokenTTL      = 60 * 24 * time.Hour
 )
 
 // AccountConfig configures one Threads account with optional per-account token
@@ -301,14 +307,119 @@ type pollState struct {
 }
 
 type accountState struct {
-	AccountID        string          `json:"account_id,omitempty"`
-	Username         string          `json:"username,omitempty"`
-	Initialized      bool            `json:"initialized,omitempty"`
-	HighestMilestone int             `json:"highest_milestone,omitempty"`
-	LastDay          string          `json:"last_day,omitempty"`
-	LastDayFollowers int             `json:"last_day_followers,omitempty"`
-	PrevDayFollowers int             `json:"prev_day_followers,omitempty"`
-	BreakoutSent     map[string]bool `json:"breakout_sent,omitempty"`
+	AccountID           string          `json:"account_id,omitempty"`
+	Username            string          `json:"username,omitempty"`
+	AccessToken         string          `json:"access_token,omitempty"`
+	ConfiguredTokenHash string          `json:"configured_token_hash,omitempty"`
+	TokenFirstSeenAt    time.Time       `json:"token_first_seen_at,omitempty"`
+	TokenRefreshedAt    time.Time       `json:"token_refreshed_at,omitempty"`
+	TokenExpiresAt      time.Time       `json:"token_expires_at,omitempty"`
+	Initialized         bool            `json:"initialized,omitempty"`
+	HighestMilestone    int             `json:"highest_milestone,omitempty"`
+	LastDay             string          `json:"last_day,omitempty"`
+	LastDayFollowers    int             `json:"last_day_followers,omitempty"`
+	PrevDayFollowers    int             `json:"prev_day_followers,omitempty"`
+	BreakoutSent        map[string]bool `json:"breakout_sent,omitempty"`
+}
+
+// TokenHealth reports the soonest-expiring Threads token within Loot's warning
+// window so the dashboard header can warn before polling stops.
+func (s *Source) TokenHealth(rawState []byte, now time.Time) *core.TokenHealth {
+	if len(rawState) == 0 {
+		return nil
+	}
+	var st pollState
+	if err := json.Unmarshal(rawState, &st); err != nil {
+		return nil
+	}
+	now = now.UTC()
+	var earliest *core.TokenHealth
+	for key, acc := range st.Accounts {
+		if acc.TokenExpiresAt.IsZero() {
+			continue
+		}
+		rem := acc.TokenExpiresAt.Sub(now)
+		if rem > core.TokenExpiryWarningWindow {
+			continue
+		}
+		daysLeft := max(0, int(rem.Hours()/24))
+		label := key
+		if acc.Username != "" {
+			label = "@" + acc.Username
+		}
+		var msg string
+		if rem <= 0 {
+			msg = fmt.Sprintf("%s token expired on %s; generate a new token (see docs/sources/threads.md)", label, acc.TokenExpiresAt.UTC().Format(core.DayLayout))
+		} else {
+			msg = fmt.Sprintf("%s token expires in %d day(s) (%s); auto-refresh has not renewed it yet", label, daysLeft, acc.TokenExpiresAt.UTC().Format(core.DayLayout))
+		}
+		cand := &core.TokenHealth{
+			Account:   label,
+			ExpiresAt: acc.TokenExpiresAt.UTC(),
+			DaysLeft:  daysLeft,
+			Warning:   msg,
+		}
+		if earliest == nil || cand.ExpiresAt.Before(earliest.ExpiresAt) {
+			earliest = cand
+		}
+	}
+	return earliest
+}
+
+// prepareClient selects the active token for target (adopting any newly
+// replaced configured token, or using the persisted auto-refreshed token) and
+// proactively refreshes long-lived tokens so they stay alive indefinitely.
+func (s *Source) prepareClient(ctx context.Context, target resolvedAccount, acc *accountState, now time.Time) *client {
+	cfgTok := target.client.token
+	cfgHash := tokenFingerprint(cfgTok)
+	if acc.ConfiguredTokenHash != cfgHash {
+		acc.ConfiguredTokenHash = cfgHash
+		acc.AccessToken = cfgTok
+		acc.TokenFirstSeenAt = now
+		acc.TokenRefreshedAt = time.Time{}
+		acc.TokenExpiresAt = time.Time{}
+	}
+	activeTok := strings.TrimSpace(acc.AccessToken)
+	if activeTok == "" {
+		activeTok = cfgTok
+		acc.AccessToken = activeTok
+	}
+	if acc.TokenFirstSeenAt.IsZero() {
+		acc.TokenFirstSeenAt = now
+	}
+
+	reqClient := *target.client
+	reqClient.token = activeTok
+
+	shouldRefresh := false
+	switch {
+	case acc.TokenRefreshedAt.IsZero():
+		// First proactive refresh once the configured token is >24h old so
+		// Loot learns its exact expiry and begins rotating it automatically.
+		shouldRefresh = now.Sub(acc.TokenFirstSeenAt) >= tokenMinRefreshAge
+	case !acc.TokenExpiresAt.IsZero():
+		shouldRefresh = acc.TokenExpiresAt.Sub(now) <= tokenRefreshLeadTime &&
+			now.Sub(acc.TokenRefreshedAt) >= tokenMinRefreshAge
+	}
+
+	if shouldRefresh {
+		newTok, expiresIn, err := reqClient.refreshAccessToken(ctx)
+		if err != nil {
+			s.logger.Warn("threads: automatic token refresh failed; continuing with current token", "account", target.id, "error", err)
+		} else {
+			acc.AccessToken = newTok
+			acc.TokenRefreshedAt = now
+			ttl := defaultTokenTTL
+			if expiresIn > 0 {
+				ttl = time.Duration(expiresIn) * time.Second
+			}
+			acc.TokenExpiresAt = now.Add(ttl)
+			reqClient.token = newTok
+			s.logger.Info("threads: refreshed long-lived access token", "account", target.id, "expires_at", acc.TokenExpiresAt.Format(time.RFC3339))
+		}
+	}
+
+	return &reqClient
 }
 
 // Poll fetches current profile follower counts (and optionally recent threads
@@ -344,7 +455,10 @@ func (s *Source) Poll(ctx context.Context, rawState []byte) ([]core.Event, []byt
 			acc.BreakoutSent = make(map[string]bool)
 		}
 
-		prof, err := target.client.fetchProfile(ctx, accRef)
+		reqClient := s.prepareClient(ctx, target, &acc, now)
+		st.Accounts[stateKey] = acc
+
+		prof, err := reqClient.fetchProfile(ctx, accRef)
 		if err != nil {
 			var rl rateLimitError
 			if errors.As(err, &rl) {
@@ -384,7 +498,7 @@ func (s *Source) Poll(ctx context.Context, rawState []byte) ([]core.Event, []byt
 			insightsTarget = "me"
 		}
 
-		followers, err := target.client.fetchFollowers(ctx, insightsTarget)
+		followers, err := reqClient.fetchFollowers(ctx, insightsTarget)
 		if err != nil {
 			var rl rateLimitError
 			if errors.As(err, &rl) {
@@ -400,7 +514,7 @@ func (s *Source) Poll(ctx context.Context, rawState []byte) ([]core.Event, []byt
 		var posts []core.SocialPost
 		if s.trackPosts {
 			since := now.AddDate(0, 0, -s.postWindowDays)
-			items, err := target.client.fetchRecentThreads(ctx, insightsTarget, since, s.maxPostsPerPoll)
+			items, err := reqClient.fetchRecentThreads(ctx, insightsTarget, since, s.maxPostsPerPoll)
 			if err != nil {
 				var rl rateLimitError
 				if errors.As(err, &rl) {
@@ -416,7 +530,7 @@ func (s *Source) Poll(ctx context.Context, rawState []byte) ([]core.Event, []byt
 			for _, item := range items {
 				var ins postInsights
 				if !insightsPermDenied && !rateLimited {
-					ins, err = target.client.fetchPostInsights(ctx, item.ID)
+					ins, err = reqClient.fetchPostInsights(ctx, item.ID)
 					if err != nil {
 						var rl rateLimitError
 						if errors.As(err, &rl) {
@@ -593,6 +707,34 @@ func (s *Source) Poll(ctx context.Context, rawState []byte) ([]core.Event, []byt
 		acc.LastDay = today
 		acc.LastDayFollowers = followers
 		st.Accounts[stateKey] = acc
+
+		// 5. Proactive token expiry warning drop if auto-refresh has failed
+		// long enough that fewer than 14 days remain.
+		if !acc.TokenExpiresAt.IsZero() {
+			rem := acc.TokenExpiresAt.Sub(now)
+			if rem > 0 && rem <= core.TokenExpiryWarningWindow {
+				daysLeft := max(1, int(rem.Hours()/24))
+				if bucket := core.TokenExpiryWarningBucket(daysLeft); bucket != "" {
+					expDay := acc.TokenExpiresAt.UTC().Format(core.DayLayout)
+					wp, _ := json.Marshal(map[string]any{
+						"account":    appName,
+						"expires_at": acc.TokenExpiresAt.UTC().Format(time.RFC3339),
+						"expires_on": expDay,
+						"days_left":  daysLeft,
+					})
+					events = append(events, core.Event{
+						Source:     Name,
+						Kind:       core.KindTokenExpiring,
+						App:        appName,
+						OccurredAt: now,
+						Day:        today,
+						Quantity:   daysLeft,
+						DedupeKey:  fmt.Sprintf("%s:%s:%s:%s:%s", Name, core.KindTokenExpiring, entityKey, expDay, bucket),
+						Payload:    wp,
+					})
+				}
+			}
+		}
 	}
 
 	nextState, err := json.Marshal(st)
@@ -627,6 +769,7 @@ func trimText(s string, maxRunes int) string {
 }
 
 var (
-	_ core.Source  = (*Source)(nil)
-	_ core.Checker = (*Source)(nil)
+	_ core.Source              = (*Source)(nil)
+	_ core.Checker             = (*Source)(nil)
+	_ core.TokenHealthReporter = (*Source)(nil)
 )

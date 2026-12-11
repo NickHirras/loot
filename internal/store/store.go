@@ -903,7 +903,7 @@ func (s *Store) RecordPoll(ctx context.Context, source string, at time.Time, pol
 
 // SourceStates returns health rows for every source that has state.
 func (s *Store) SourceStates(ctx context.Context) (map[string]SourceState, error) {
-	rows, err := s.q.QueryContext(ctx, `SELECT source, last_poll_at, last_error FROM source_state`)
+	rows, err := s.q.QueryContext(ctx, `SELECT source, state, last_poll_at, last_error FROM source_state`)
 	if err != nil {
 		return nil, fmt.Errorf("source states: %w", err)
 	}
@@ -916,7 +916,7 @@ func (s *Store) SourceStates(ctx context.Context) (map[string]SourceState, error
 			at   sql.NullInt64
 			serr sql.NullString
 		)
-		if err := rows.Scan(&st.Source, &at, &serr); err != nil {
+		if err := rows.Scan(&st.Source, &st.State, &at, &serr); err != nil {
 			return nil, fmt.Errorf("scan source state: %w", err)
 		}
 		if at.Valid {

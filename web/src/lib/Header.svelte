@@ -22,8 +22,9 @@
     levelCeil > levelFloor ? Math.min(100, ((xp - levelFloor) / (levelCeil - levelFloor)) * 100) : 0,
   )
 
-  function statusLabel(source: { last_error: string; last_poll_at: string | null; mode: string }): string {
+  function statusLabel(source: { last_error: string; token_warning?: string; last_poll_at: string | null; mode: string }): string {
     if (source.last_error) return m.header_status_error()
+    if (source.token_warning) return m.header_status_warning()
     if (source.mode === 'webhook') return m.header_status_listening()
     return source.last_poll_at ? m.header_status_ok() : m.header_status_waiting()
   }
@@ -49,6 +50,7 @@
     ),
   )
   const brokenSources = $derived(loot.sources.filter((s) => !!s.last_error).length)
+  const warningSources = $derived(loot.sources.filter((s) => !s.last_error && !!s.token_warning).length)
 </script>
 
 <svelte:window
@@ -181,6 +183,7 @@
         class="sources-toggle"
         class:open={sourcesOpen}
         class:has-err={brokenSources > 0}
+        class:has-warn={brokenSources === 0 && warningSources > 0}
         onclick={(e) => {
           e.stopPropagation()
           sourcesOpen = !sourcesOpen
@@ -189,13 +192,15 @@
         aria-expanded={sourcesOpen}
         aria-controls="header-sources"
       >
-        <span class="s-dot" class:err={brokenSources > 0}></span>
+        <span class="s-dot" class:err={brokenSources > 0} class:warn={brokenSources === 0 && warningSources > 0}></span>
         {#if loot.sources.length === 0}
           {m.header_no_sources()}
         {:else}
           <span>{m.header_sources_count({ count: loot.sources.length })}</span>
           {#if brokenSources > 0}
             <span class="s-broken">· {m.header_sources_in_error({ count: brokenSources })}</span>
+          {:else if warningSources > 0}
+            <span class="s-warn">· {m.header_sources_expiring({ count: warningSources })}</span>
           {/if}
         {/if}
         <span class="chev" class:up={sourcesOpen} aria-hidden="true">▾</span>
@@ -204,7 +209,12 @@
       {#if sourcesOpen}
         <ul class="sources" id="header-sources">
           {#each loot.sources as source (source.name)}
-            <li class="source" class:err={!!source.last_error} title={source.last_error || statusLabel(source)}>
+            <li
+              class="source"
+              class:err={!!source.last_error}
+              class:warn={!source.last_error && !!source.token_warning}
+              title={source.last_error || source.token_warning || statusLabel(source)}
+            >
               <div class="source-row">
                 <span class="s-dot"></span>
                 <span class="s-name mono">{source.name}</span>
@@ -213,6 +223,8 @@
               </div>
               {#if source.last_error}
                 <div class="s-err-msg">{source.last_error}</div>
+              {:else if source.token_warning}
+                <div class="s-warn-msg">{source.token_warning}</div>
               {/if}
             </li>
           {:else}
@@ -546,6 +558,11 @@
     background: color-mix(in oklab, var(--cursed) 10%, #0d111a);
   }
 
+  .sources-toggle.has-warn {
+    border-color: color-mix(in oklab, var(--legendary) 45%, transparent);
+    background: color-mix(in oklab, var(--legendary) 10%, #0d111a);
+  }
+
   .chev {
     font-size: 0.6rem;
     opacity: 0.7;
@@ -558,6 +575,11 @@
 
   .s-broken {
     color: var(--cursed);
+    font-weight: 600;
+  }
+
+  .s-warn {
+    color: var(--legendary);
     font-weight: 600;
   }
 
@@ -616,6 +638,11 @@
     background: var(--cursed);
   }
 
+  .s-dot.warn,
+  .source.warn .s-dot {
+    background: var(--legendary);
+  }
+
   .s-name {
     color: var(--text);
     overflow: hidden;
@@ -625,6 +652,10 @@
 
   .source.err .s-name {
     color: var(--cursed);
+  }
+
+  .source.warn .s-name {
+    color: var(--legendary);
   }
 
   .s-meta {
@@ -645,6 +676,14 @@
   .s-err-msg {
     font-size: 0.68rem;
     color: var(--cursed);
+    padding-left: 0.85rem;
+    line-height: 1.35;
+    word-break: break-word;
+  }
+
+  .s-warn-msg {
+    font-size: 0.68rem;
+    color: var(--legendary);
     padding-left: 0.85rem;
     line-height: 1.35;
     word-break: break-word;

@@ -241,12 +241,14 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 
 // sourceInfo is one row of GET /api/sources.
 type sourceInfo struct {
-	Name         string     `json:"name"`
-	Mode         string     `json:"mode"` // "poll" or "webhook"
-	PollInterval string     `json:"poll_interval,omitempty"`
-	LastPollAt   *time.Time `json:"last_poll_at"`
-	LastError    string     `json:"last_error"`
-	Events       int        `json:"events"`
+	Name           string     `json:"name"`
+	Mode           string     `json:"mode"` // "poll" or "webhook"
+	PollInterval   string     `json:"poll_interval,omitempty"`
+	LastPollAt     *time.Time `json:"last_poll_at"`
+	LastError      string     `json:"last_error"`
+	TokenWarning   string     `json:"token_warning,omitempty"`
+	TokenExpiresAt *time.Time `json:"token_expires_at,omitempty"`
+	Events         int        `json:"events"`
 }
 
 func (s *Server) handleSources(w http.ResponseWriter, r *http.Request) {

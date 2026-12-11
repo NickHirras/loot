@@ -325,3 +325,65 @@ func TestSecretRedactionAndCheck(t *testing.T) {
 		t.Fatalf("secret leaked in redacted error: %s", err.Error())
 	}
 }
+
+func TestTikTokRefreshTokenExpiryWarningAndHealth(t *testing.T) {
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v2/oauth/token/":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token":       "act-fresh",
+				"expires_in":         86400,
+				"refresh_token":      "rft-rotated",
+				"refresh_expires_in": 10 * 86400, // 10 days left
+				"open_id":            "open_123",
+			})
+		case "/v2/user/info/":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": map[string]any{
+					"user": map[string]any{
+						"open_id":        "open_123",
+						"username":       "nick.hirras",
+						"follower_count": 24,
+					},
+				},
+				"error": map[string]any{"code": "ok"},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	trackFalse := false
+	src, err := New(Options{
+		ClientKey:    "ck",
+		ClientSecret: "cs",
+		RefreshToken: "rft-init",
+		BaseURL:      srv.URL,
+		TrackPosts:   &trackFalse,
+		Client:       srv.Client(),
+		Now:          func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatalf("new: %v", err)
+	}
+
+	evs, state, err := src.Poll(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("poll: %v", err)
+	}
+	var warnEv *core.Event
+	for i := range evs {
+		if evs[i].Kind == core.KindTokenExpiring {
+			warnEv = &evs[i]
+		}
+	}
+	if warnEv == nil || warnEv.Quantity != 10 {
+		t.Fatalf("expected token_expiring event with 10 days left, got %+v", warnEv)
+	}
+	th := src.TokenHealth(state, now)
+	if th == nil || th.DaysLeft != 10 || th.Warning == "" {
+		t.Fatalf("expected TokenHealth warning with 10 days left, got %+v", th)
+	}
+}

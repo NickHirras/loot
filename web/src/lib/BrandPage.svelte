@@ -8,7 +8,7 @@
   import { currentLocale } from './locale'
   import { seriesColor } from './palette'
   import type { HearthTrend, SocialDayPoint, SocialGoal, TrendPoint } from './types'
-  import { BRAND_RANGES, dayLabel, delta, integer, integerCompact, money, percent } from './types'
+  import { BRAND_RANGES, currency, dayLabel, delta, integer, integerCompact, money, percent } from './types'
   import { m } from '../paraglide/messages'
 
   $effect(() => untrack(() => brand.activate()))
@@ -399,7 +399,7 @@
       <StatTile
         label={m.brand_tile_followers()}
         value={integer(totals.followers)}
-        delta={delta(totals.net_followers, totals.net_followers_prev)}
+        delta={delta(totals.followers, totals.followers - totals.net_followers)}
         note={m.brand_net_note({ delta: signedInt(totals.net_followers) })}
       />
       <StatTile
@@ -447,7 +447,7 @@
       {#if totals.has_revenue}
         <StatTile
           label={m.brand_tile_revenue()}
-          value={money(totals.revenue_base, displayCurrency)}
+          value={currency(totals.revenue_base, displayCurrency)}
           delta={delta(totals.revenue_base, totals.revenue_base_prev)}
           note={totals.rpm > 0 ? m.brand_rpm_note({ rpm: money(totals.rpm, displayCurrency) }) : ''}
         />

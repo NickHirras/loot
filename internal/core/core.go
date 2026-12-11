@@ -264,6 +264,50 @@ func IsWarning(err error) bool {
 	return errors.As(err, &w)
 }
 
+// TokenHealth describes a source's soonest-expiring credential so Loot can
+// surface a proactive warning before polling stops working.
+type TokenHealth struct {
+	Account   string    `json:"account,omitempty"`
+	ExpiresAt time.Time `json:"expires_at"`
+	DaysLeft  int       `json:"days_left"`
+	Warning   string    `json:"warning,omitempty"`
+}
+
+// TokenHealthReporter is an optional interface for sources whose persisted
+// state tracks credential expiration (such as Threads long-lived user tokens
+// or TikTok refresh tokens). The server passes the stored state blob and
+// exposes any upcoming expiry warning on GET /api/sources.
+type TokenHealthReporter interface {
+	TokenHealth(state []byte, now time.Time) *TokenHealth
+}
+
+// KindTokenExpiring is minted when a source's stored credential approaches
+// expiration (within TokenExpiryWarningWindow) so the operator sees a drop in
+// the feed before metrics stop flowing.
+const KindTokenExpiring = "token_expiring"
+
+// TokenExpiryWarningWindow is how far in advance Loot warns about an expiring
+// credential.
+const TokenExpiryWarningWindow = 14 * 24 * time.Hour
+
+// TokenExpiryWarningBucket maps remaining days until expiration to a dedupe
+// bucket ("14d", "7d", "2d") so Loot alerts up to three times as expiration
+// approaches without spamming on every poll. Returns "" outside the window.
+func TokenExpiryWarningBucket(daysLeft int) string {
+	switch {
+	case daysLeft < 0:
+		return ""
+	case daysLeft <= 2:
+		return "2d"
+	case daysLeft <= 7:
+		return "7d"
+	case daysLeft <= 14:
+		return "14d"
+	default:
+		return ""
+	}
+}
+
 // sourceDisplayNames maps source identifiers to the names people use.
 var sourceDisplayNames = map[string]string{
 	"appstore":            "App Store",

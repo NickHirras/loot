@@ -131,5 +131,10 @@ with historical milestones or old viral videos.
 - **Pagination:** `/v2/video/list/` returns at most 20 videos per request; Loot
   paginates automatically up to `max_posts_per_poll` (default 25) and stops as
   soon as videos fall outside `post_window_days` (default 14).
+- **Proactive refresh-token expiry alerts:** Loot persists TikTok's
+  `refresh_expires_in` timestamp in SQLite (`source_state`). When 14 days or
+  fewer remain before re-authorization is required, Loot emits `token_expiring`
+  feed drops (at 14d, 7d, and 2d) and highlights the source in the header
+  status pill.
 - **Rate limits:** On HTTP 429 or TikTok `rate_limit_exceeded`, Loot pauses
   polling until the cooldown window passes without losing state.

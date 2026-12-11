@@ -606,6 +606,15 @@ rules:
       subtitle: "{{.App}}{{if .Payload.impressions}} · {{.Payload.impressions}} impressions{{end}}"
       xp: 10
 
+  - name: social-token-expiring
+    match:
+      kind: token_expiring
+    then:
+      rarity: cursed
+      title: "{{.SourceName}} token expires in {{.Quantity}} days"
+      subtitle: "{{if .App}}{{.App}} · {{end}}refresh before {{.Payload.expires_on}} so metrics keep flowing"
+      xp: 0
+
   # ----------------------------------------------------------- Generic webhook
   # POST /hooks/webhook may name its own rarity in the payload; otherwise it
   # falls through to the kind-based and fallback rules like any other source.

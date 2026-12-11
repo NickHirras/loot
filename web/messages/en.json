@@ -661,11 +661,13 @@
       ]
     }
   ],
+  "header_sources_expiring": "{count} expiring",
   "header_sources_in_error": "{count} in error",
   "header_status_error": "error",
   "header_status_listening": "listening",
   "header_status_ok": "ok",
   "header_status_waiting": "waiting",
+  "header_status_warning": "expiring",
   "header_unmute": "Unmute drop sounds",
   "header_xp_sub": [
     {

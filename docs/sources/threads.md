@@ -111,6 +111,13 @@ with historical milestones or old viral posts.
 - **Metric fallbacks:** Loot requests `views,likes,replies,reposts,quotes,shares`
   first and steps down automatically if Meta rejects an unsupported metric
   (code `100`) on a particular post.
+- **Automatic 60-day token refresh:** Once a configured long-lived token is at
+  least 25 hours old, Loot automatically renews it via
+  `GET /refresh_access_token?grant_type=th_refresh_token` and persists the
+  refreshed token and its expiry inside SQLite (`source_state`), refreshing
+  again whenever 30 days or fewer remain. If renewal ever fails long enough
+  that fewer than 14 days remain, Loot emits a `token_expiring` drop and flags
+  the source in the header status pill.
 - **Rate limits:** If Meta returns HTTP 429 or Graph throttling codes (`4`,
   `17`, `32`, `613`, `80000`–`80014`), Loot pauses polling until the cooldown
   passes without losing state.

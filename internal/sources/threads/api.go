@@ -157,6 +157,40 @@ func (c *client) endpoint(path string, q url.Values) string {
 	return strings.TrimRight(c.baseURL, "/") + "/" + c.apiVersion + "/" + strings.TrimLeft(path, "/") + "?" + q.Encode()
 }
 
+// rootEndpoint builds an unversioned Threads Graph URL (used by OAuth utility
+// endpoints such as /refresh_access_token).
+func (c *client) rootEndpoint(path string, q url.Values) string {
+	if q == nil {
+		q = url.Values{}
+	}
+	q.Set("access_token", c.token)
+	return strings.TrimRight(c.baseURL, "/") + "/" + strings.TrimLeft(path, "/") + "?" + q.Encode()
+}
+
+type refreshTokenResponse struct {
+	AccessToken string `json:"access_token"`
+	TokenType   string `json:"token_type"`
+	ExpiresIn   int    `json:"expires_in"`
+}
+
+// refreshAccessToken exchanges a valid long-lived Threads user token (at least
+// 24 hours old, not yet expired) for a fresh ~60-day token via
+// GET /refresh_access_token?grant_type=th_refresh_token.
+func (c *client) refreshAccessToken(ctx context.Context) (string, int, error) {
+	q := url.Values{
+		"grant_type": {"th_refresh_token"},
+	}
+	var resp refreshTokenResponse
+	if err := c.getJSON(ctx, "refresh token", c.rootEndpoint("refresh_access_token", q), &resp); err != nil {
+		return "", 0, err
+	}
+	tok := strings.TrimSpace(resp.AccessToken)
+	if tok == "" {
+		return "", 0, errors.New("threads: refresh token returned an empty access_token")
+	}
+	return tok, resp.ExpiresIn, nil
+}
+
 // rebase rewrites a Graph paging.next URL onto our own BaseURL and token so a
 // server-supplied link can never send our token to another host.
 func (c *client) rebase(next string) (string, error) {

@@ -152,6 +152,8 @@ export interface SourceInfo {
   poll_interval?: string
   last_poll_at: string | null
   last_error: string
+  token_warning?: string
+  token_expires_at?: string
   events: number
 }
 

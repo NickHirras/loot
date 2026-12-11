@@ -282,3 +282,99 @@ func TestCheckPermissionWarning(t *testing.T) {
 		t.Fatalf("expected core.Warning when threads_manage_insights is missing, got %v", err)
 	}
 }
+
+func TestAutoRefreshAndTokenExpiryWarning(t *testing.T) {
+	now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	var refreshCalls atomic.Int32
+	failRefresh := false
+	expectedTok := "TH-initial"
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/refresh_access_token":
+			refreshCalls.Add(1)
+			if failRefresh {
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte(`{"error":{"code":2,"message":"temporary outage"}}`))
+				return
+			}
+			expectedTok = "TH-refreshed-v2"
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token": expectedTok,
+				"token_type":   "bearer",
+				"expires_in":   5184000, // 60 days
+			})
+		case "/v1.0/me":
+			if r.URL.Query().Get("access_token") != expectedTok {
+				w.WriteHeader(http.StatusUnauthorized)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"code": 190, "message": "bad token"}})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "123", "username": "nick.hirras"})
+		case "/v1.0/123/threads_insights":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"data": []map[string]any{{"name": "followers_count", "total_value": map[string]any{"value": 24}}},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	trackFalse := false
+	src, err := New(Options{
+		AccessToken: "TH-initial",
+		Accounts:    []string{"me"},
+		BaseURL:     srv.URL,
+		TrackPosts:  &trackFalse,
+		Client:      srv.Client(),
+		Now:         func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatalf("new: %v", err)
+	}
+
+	// Poll 1: fresh token (<25h old) -> does not refresh yet.
+	_, state1, err := src.Poll(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("poll 1: %v", err)
+	}
+	if refreshCalls.Load() != 0 {
+		t.Fatalf("expected 0 refreshes on first poll, got %d", refreshCalls.Load())
+	}
+
+	// Poll 2 (26h later): auto-refreshes to TH-refreshed-v2 and records 60d expiry.
+	now = now.Add(26 * time.Hour)
+	_, state2, err := src.Poll(context.Background(), state1)
+	if err != nil {
+		t.Fatalf("poll 2: %v", err)
+	}
+	if refreshCalls.Load() != 1 {
+		t.Fatalf("expected 1 auto-refresh after 26h, got %d", refreshCalls.Load())
+	}
+	if th := src.TokenHealth(state2, now); th != nil {
+		t.Fatalf("expected no token health warning with 60d remaining, got %+v", th)
+	}
+
+	// Poll 3 (50 days later, 10 days left, and refresh temporarily fails):
+	// poll still succeeds with current token, TokenHealth warns, and token_expiring drop fires.
+	failRefresh = true
+	now = now.Add(50 * 24 * time.Hour)
+	evs3, state3, err := src.Poll(context.Background(), state2)
+	if err != nil {
+		t.Fatalf("poll 3 should succeed with current token even if refresh fails: %v", err)
+	}
+	var warnEv *core.Event
+	for i := range evs3 {
+		if evs3[i].Kind == core.KindTokenExpiring {
+			warnEv = &evs3[i]
+		}
+	}
+	if warnEv == nil || warnEv.Quantity != 10 {
+		t.Fatalf("expected token_expiring event with 10 days left, got %+v", warnEv)
+	}
+	th := src.TokenHealth(state3, now)
+	if th == nil || th.DaysLeft != 10 || th.Warning == "" {
+		t.Fatalf("expected TokenHealth warning with 10 days left, got %+v", th)
+	}
+}
