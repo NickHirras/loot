@@ -77,14 +77,18 @@ class Router {
   ambient = $state(this.#initial.ambient)
 
   /** Starts listening for hash changes; returns the matching teardown. */
-  start(): () => void {
+  start(syncScope: () => void): () => void {
+    // Commit scope and page in the same event callback. Changing page can
+    // mount a consumer before a second listener gets a chance to set scope.
     const sync = () => {
       const route = parse(location.hash)
+      syncScope()
       if (this.tab !== route.tab) window.scrollTo(0, 0)
       this.tab = route.tab
       this.ambient = route.ambient
     }
-    sync()
+    // The initial route and scope were initialized from the URL at load.
+    // Reading reactive tab state here would resubscribe on every navigation.
     addEventListener('hashchange', sync)
     return () => removeEventListener('hashchange', sync)
   }

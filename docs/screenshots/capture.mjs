@@ -73,6 +73,18 @@ for(const name of ['overview', 'apps', 'radar', 'plan', 'ask', 'road', 'brand'])
   if (name==='road') await page.locator('.decisions input').fill('3')
   if (name==='plan') await page.locator('input[type=range]').press('ArrowRight')
   await shot(name)
+  if (name === 'overview') {
+    // A link can change both page and scope. Test without a reload so a
+    // stale all-apps request cannot hide behind a correct initial load.
+    await page.locator('.drivers a').filter({hasText:'Orbit Weather'}).click()
+    await page.locator('.products h3', {hasText:'Orbit Weather'}).waitFor()
+    if (await page.locator('.products article').count() !== 1 ||
+        await page.locator('.input-panel input[list]').inputValue() !== 'Orbit Weather') {
+      throw new Error('The app comparison link lost its scope')
+    }
+    await page.goBack()
+    await page.locator('.drivers a').filter({hasText:'Lumen Notes'}).waitFor()
+  }
 }
 await page.setViewportSize({width:1400,height:900})
 if (process.argv.includes('--brief')) {

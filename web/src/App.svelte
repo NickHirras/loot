@@ -31,17 +31,7 @@
   $effect(() => road.watch())
   $effect(() => brand.watch())
 
-  $effect(() => {
-    const stopRouter = router.start()
-    // A scoped link, or the back button, changes the hash without going
-    // through the selector; adopting it here is what makes both work.
-    const syncScope = () => scope.syncFromHash()
-    addEventListener('hashchange', syncScope)
-    return () => {
-      stopRouter()
-      removeEventListener('hashchange', syncScope)
-    }
-  })
+  $effect(() => router.start(() => scope.syncFromHash()))
 
   // Browsers will not start an AudioContext without a gesture, so the banner
   // stays until the user clicks (or explicitly mutes).

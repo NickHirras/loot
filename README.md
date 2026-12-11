@@ -109,7 +109,7 @@ docker run -d --name loot --restart unless-stopped \
   -p 127.0.0.1:8080:8080 \
   -v loot-data:/data \
   -v "$HOME/.config/loot:/etc/loot:ro" \
-  ghcr.io/nickhirras/loot:0.8.0 serve --config /etc/loot/loot.yaml
+  ghcr.io/nickhirras/loot:0.8.1 serve --config /etc/loot/loot.yaml
 ```
 
 The image supports Linux amd64 and arm64. Pin a version for predictable upgrades. Back up the SQLite database with its online backup API or stop Loot before copying the data directory. Keep configuration and credentials in a separate private backup. Reuse the data volume when replacing the container. Check `/api/healthz` and source status after restarting.
