@@ -24,6 +24,10 @@ const (
 	demoFBHandle      = "@mirabuilds"
 	demoFBDisplayName = "Mira Builds"
 	demoFBURL         = "https://www.facebook.com/mirabuilds"
+	demoYTHandle      = "@mira_builds"
+	demoYTChannelID   = "UCmiraBuildsDemoChan001"
+	demoYTDisplayName = "Mira Builds"
+	demoYTURL         = "https://www.youtube.com/@mira_builds"
 )
 
 var demoPostTexts = []string{
@@ -793,6 +797,402 @@ func (d *Demo) facebookSocialDay(ctx context.Context, pipe *pipeline.Pipeline, p
 			Quantity:   max(netFollowers, 0),
 			Chest:      true,
 			DedupeKey:  fmt.Sprintf("facebook:%s:mirabuilds:%s", core.KindSocialDay, p.date),
+			Payload:    sumPayload,
+		}); err != nil {
+			return err
+		}
+	}
+	return d.youtubeSocialDay(ctx, pipe, p)
+}
+
+var demoYTVideoTitles = []string{
+	"Building a self-hosted app metrics dashboard in Go + SQLite (Full Walkthrough)",
+	"How I redesigned our iOS onboarding and doubled trial conversions",
+	"Running 3 indie apps on one $6/mo VPS — architecture & real numbers",
+	"App Store vs Google Play vs Flathub: honest revenue breakdown after 1 year",
+	"Turning boring revenue spreadsheets into RPG loot drops (Devlog #12)",
+	"Fixing a Pixel-only production crash with Android Vitals boss fights",
+	"The 5 indie app metrics I actually check every morning (and what I ignore)",
+	"Why raising our annual subscription price by 34% didn't hurt conversion",
+	"Shipping Orbit Weather's new lock-screen widget from Figma to App Store in 48 hours",
+	"How SQLite + embedded Svelte SPA replaced 5 SaaS tools for my indie studio",
+	"Monthly indie dev income report — month 9 building in public",
+	"Inside Loot's daily chest system: making analytics fun to open again",
+}
+
+var demoYTBreakoutTitles = []string{
+	"I replaced 5 SaaS analytics dashboards with one Go binary (Open Source Tour)",
+	"How I grew 3 tiny indie apps to $4k MRR solo — full numbers & lessons",
+}
+
+func (d *Demo) ytSocialRNG(index int) *rand.Rand {
+	h := fnv.New64a()
+	fmt.Fprintf(h, "%d:yt-social:%d", d.opts.Seed, index)
+	s1 := h.Sum64()
+	fmt.Fprintf(h, ":2")
+	s2 := h.Sum64()
+	return rand.New(rand.NewPCG(s1, s2))
+}
+
+func (d *Demo) ytSocialStateAt(index, span int) (subs, videos, lifetimeViews int, watchHours365 float64, shortsViews90 int) {
+	if index < 0 {
+		return 780, 24, 92_000, 2_850, 210_000
+	}
+	s := 780.0
+	v := 24
+	lv := 92_000
+	wh365 := 2_850.0
+	sv90 := 210_000
+	for i := 0; i <= index; i++ {
+		rng := d.ytSocialRNG(i)
+		prog := 0.0
+		if span > 1 {
+			prog = float64(i) / float64(span-1)
+		}
+		gain := 4.0 + 9.5*prog + rng.Float64()*4.0
+		views := int((1_100 + float64(rng.IntN(1_400))) * (0.65 + prog*1.15))
+		if span > 25 && (i == span-10 || i == span-46) {
+			gain += 45 + rng.Float64()*25
+			views += 6_500 + rng.IntN(4_000)
+		}
+		s += gain
+		if i%6 == 2 || (span > 25 && (i == span-10 || i == span-46)) {
+			v++
+		}
+		lv += views
+		wh365 += float64(views) * (0.018 + rng.Float64()*0.008)
+		sv90 += int(float64(views) * (0.35 + rng.Float64()*0.2))
+	}
+	return int(math.Round(s)), v, lv, math.Round(wh365*10) / 10, sv90
+}
+
+func (d *Demo) youtubeSocialDay(ctx context.Context, pipe *pipeline.Pipeline, p dayPlan) error {
+	rng := d.ytSocialRNG(p.index)
+	subs, videos, lifetimeViews, watchHours365, shortsViews90 := d.ytSocialStateAt(p.index, p.span)
+	prevSubs, _, prevLifetimeViews, prevWatchHours365, _ := d.ytSocialStateAt(p.index-1, p.span)
+	netSubs := subs - prevSubs
+	dayViews := max(0, lifetimeViews-prevLifetimeViews)
+	dayWatchHours := math.Round(max(0.0, watchHours365-prevWatchHours365)*100) / 100
+	monetized := subs >= 1_000 && watchHours365 >= 4_000
+
+	avgViewDur := math.Round((305+p.progress()*48+rng.Float64()*35)*10) / 10
+	avgViewPct := math.Round((43.5+p.progress()*5.5+rng.Float64()*4.5)*10) / 10
+	subFrac := 0.30 + rng.Float64()*0.07
+	subViews := int(math.Round(float64(dayViews) * subFrac))
+	nonSubViews := max(0, dayViews-subViews)
+	subWatch := math.Round(dayWatchHours*(subFrac+0.05)*100) / 100
+	nonSubWatch := math.Round(max(0.0, dayWatchHours-subWatch)*100) / 100
+
+	// Realistic traffic source mix (Browse, Suggested, Search, Shorts, External, Other).
+	browseV := int(math.Round(float64(dayViews) * (0.36 + rng.Float64()*0.05)))
+	suggV := int(math.Round(float64(dayViews) * (0.25 + rng.Float64()*0.04)))
+	searchV := int(math.Round(float64(dayViews) * (0.18 + rng.Float64()*0.03)))
+	shortsV := int(math.Round(float64(dayViews) * (0.11 + rng.Float64()*0.03)))
+	extV := int(math.Round(float64(dayViews) * 0.04))
+	otherV := max(0, dayViews-browseV-suggV-searchV-shortsV-extV)
+	trafficSources := []core.SocialTrafficPoint{
+		{Source: "browse", Views: browseV, WatchHours: math.Round(dayWatchHours*0.39*100) / 100},
+		{Source: "suggested", Views: suggV, WatchHours: math.Round(dayWatchHours*0.28*100) / 100},
+		{Source: "search", Views: searchV, WatchHours: math.Round(dayWatchHours*0.21*100) / 100},
+		{Source: "shorts", Views: shortsV, WatchHours: math.Round(dayWatchHours*0.05*100) / 100},
+		{Source: "external", Views: extV, WatchHours: math.Round(dayWatchHours*0.04*100) / 100},
+		{Source: "other", Views: otherV, WatchHours: math.Round(dayWatchHours*0.03*100) / 100},
+	}
+
+	profileAt := p.day.Add(22*time.Hour + 30*time.Minute)
+	profile := core.SocialProfile{
+		Account:                 demoYTHandle,
+		AccountID:               demoYTChannelID,
+		DisplayName:             demoYTDisplayName,
+		URL:                     demoYTURL,
+		Followers:               subs,
+		Posts:                   videos,
+		LifetimeViews:           lifetimeViews,
+		WatchHours365d:          watchHours365,
+		ShortsViews90d:          shortsViews90,
+		DayViews:                dayViews,
+		DayWatchHours:           dayWatchHours,
+		AvgViewDurationSec:      avgViewDur,
+		AvgViewPercentage:       avgViewPct,
+		TrafficSources:          trafficSources,
+		SubscriberViews:         subViews,
+		NonSubscriberViews:      nonSubViews,
+		SubscriberWatchHours:    subWatch,
+		NonSubscriberWatchHours: nonSubWatch,
+		Monetized:               &monetized,
+	}
+	profPayload, err := json.Marshal(profile)
+	if err != nil {
+		return fmt.Errorf("demo: encode yt social profile: %w", err)
+	}
+	if err := d.ingest(ctx, pipe, core.Event{
+		ID:         core.NewIDAt(profileAt),
+		Source:     "youtube",
+		Kind:       core.KindSocialProfile,
+		App:        demoYTHandle,
+		OccurredAt: profileAt,
+		ObservedAt: profileAt,
+		Day:        p.date,
+		Quantity:   subs,
+		Silent:     true,
+		DedupeKey:  core.SocialSnapshotKey("youtube", core.KindSocialProfile, demoYTChannelID, p.date, subs, videos, lifetimeViews, dayViews, dayWatchHours, avgViewDur, avgViewPct),
+		Payload:    profPayload,
+	}); err != nil {
+		return err
+	}
+
+	// Subscriber milestones crossed on this day.
+	if p.index > 0 {
+		prevM := core.SocialFollowerMilestone(prevSubs)
+		curM := core.SocialFollowerMilestone(subs)
+		if curM > prevM {
+			for _, rung := range core.SocialFollowerMilestones {
+				if rung > prevM && rung <= curM {
+					at := p.day.Add(18*time.Hour + 15*time.Minute)
+					raw, _ := json.Marshal(map[string]any{
+						"account":    demoYTHandle,
+						"account_id": demoYTChannelID,
+						"url":        demoYTURL,
+						"followers":  subs,
+						"milestone":  rung,
+					})
+					if err := d.ingest(ctx, pipe, core.Event{
+						ID:         core.NewIDAt(at),
+						Source:     "youtube",
+						Kind:       core.KindFollowersMilestone,
+						App:        demoYTHandle,
+						OccurredAt: at,
+						ObservedAt: at,
+						Day:        p.date,
+						Quantity:   rung,
+						DedupeKey:  fmt.Sprintf("youtube:%s:%s:%d", core.KindFollowersMilestone, demoYTChannelID, rung),
+						Payload:    raw,
+					}); err != nil {
+						return err
+					}
+				}
+			}
+		}
+	}
+
+	// Settled daily YPP ad & YouTube Premium revenue (2-day Analytics lag).
+	var dayRevenue float64
+	if monetized && p.index <= p.span-3 {
+		rpm := 4.40 + rng.Float64()*2.20
+		dayRevenue = math.Round((float64(dayViews)/1000.0)*rpm*100) / 100
+		if dayRevenue > 0 {
+			adRev := math.Round(dayRevenue*0.82*100) / 100
+			premRev := math.Round((dayRevenue-adRev)*100) / 100
+			revAt := p.day.Add(23*time.Hour + 50*time.Minute)
+			revPayload, err := json.Marshal(core.SocialRevenue{
+				Account:            demoYTHandle,
+				AccountID:          demoYTChannelID,
+				URL:                demoYTURL,
+				Currency:           "USD",
+				EstimatedRevenue:   dayRevenue,
+				AdRevenue:          adRev,
+				PremiumRevenue:     premRev,
+				GrossRevenue:       math.Round(dayRevenue/0.55*100) / 100,
+				MonetizedPlaybacks: int(float64(dayViews) * 0.62),
+				AdImpressions:      int(float64(dayViews) * 0.85),
+				CPM:                math.Round(rpm*1.85*100) / 100,
+				PlaybackCPM:        math.Round(rpm*2.15*100) / 100,
+				Views:              dayViews,
+				WatchHours:         dayWatchHours,
+				RPM:                math.Round(rpm*100) / 100,
+			})
+			if err != nil {
+				return fmt.Errorf("demo: encode yt ad revenue: %w", err)
+			}
+			if err := d.ingest(ctx, pipe, core.Event{
+				ID:         core.NewIDAt(revAt),
+				Source:     "youtube",
+				Kind:       core.KindAdRevenue,
+				App:        demoYTHandle,
+				OccurredAt: revAt,
+				ObservedAt: revAt,
+				Day:        p.date,
+				Amount:     dayRevenue,
+				Currency:   "USD",
+				Quantity:   0,
+				IsLedger:   true,
+				Silent:     true,
+				DedupeKey:  fmt.Sprintf("youtube:%s:%s:%s", core.KindAdRevenue, demoYTChannelID, p.date),
+				Payload:    revPayload,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+
+	// Uploaded videos (~every 6 days + breakout videos).
+	var (
+		postCount  int
+		dayEng     int
+		videoReach = make(map[string]core.SocialVideoReach)
+	)
+	isBreakout := p.span > 25 && (p.index == p.span-10 || p.index == p.span-46)
+	if isBreakout || p.index%6 == 2 {
+		postCount = 1
+		pub := p.day.Add(16*time.Hour + time.Duration(rng.IntN(45))*time.Minute)
+		vidID := fmt.Sprintf("demoYT%04d", p.index)
+		views := int((1_800 + float64(rng.IntN(4_200))) * (0.6 + p.progress()*1.2))
+		title := demoYTVideoTitles[(p.index/6)%len(demoYTVideoTitles)]
+		dur := 480 + rng.IntN(720)
+		vRetPct := math.Round((41.0+rng.Float64()*14.0)*10) / 10
+		vSubRate := 6.0 + rng.Float64()*7.5 // subs per 1,000 views
+		vCTR := 0.054 + rng.Float64()*0.024
+		if isBreakout {
+			views = 18_500 + rng.IntN(16_000)
+			if p.index == p.span-10 {
+				title = demoYTBreakoutTitles[0]
+			} else {
+				title = demoYTBreakoutTitles[1]
+			}
+			dur = 860 + rng.IntN(320)
+			vRetPct = math.Round((52.0+rng.Float64()*7.0)*10) / 10
+			vSubRate = 14.5 + rng.Float64()*6.5
+			vCTR = 0.078 + rng.Float64()*0.018
+		}
+		vAVD := math.Round(float64(dur)*(vRetPct/100.0)*10) / 10
+		vWatchHrs := math.Round((float64(views)*vAVD/3600.0)*10) / 10
+		likes := max(15, int(float64(views)*(0.045+rng.Float64()*0.025)))
+		comments := max(3, likes/11)
+		shares := max(2, likes/14)
+		subsGained := max(4, int(math.Round((float64(views)/1000.0)*vSubRate)))
+		vImpr := int(math.Round(float64(views) / max(vCTR, 0.02)))
+		videoReach[vidID] = core.SocialVideoReach{
+			Impressions: vImpr,
+			Clicks:      math.Round(float64(vImpr)*vCTR*100) / 100,
+		}
+
+		sp := core.SocialPost{
+			PostID:               vidID,
+			Account:              demoYTHandle,
+			Text:                 title,
+			URL:                  "https://www.youtube.com/watch?v=" + vidID,
+			PublishedAt:          pub,
+			Impressions:          views,
+			Likes:                likes,
+			Replies:              comments,
+			Reposts:              shares,
+			DurationSeconds:      dur,
+			WatchHours:           vWatchHrs,
+			AvgViewDurationSec:   vAVD,
+			AvgViewPercentage:    vRetPct,
+			SubscribersGained:    subsGained,
+			ThumbnailImpressions: vImpr,
+			ThumbnailCTR:         math.Round(vCTR*10000) / 10000,
+		}
+		postPayload, err := json.Marshal(sp)
+		if err != nil {
+			return fmt.Errorf("demo: encode yt video post: %w", err)
+		}
+		dayEng = sp.Engagements()
+
+		if err := d.ingest(ctx, pipe, core.Event{
+			ID:         core.NewIDAt(pub),
+			Source:     "youtube",
+			Kind:       core.KindSocialPost,
+			App:        demoYTHandle,
+			OccurredAt: pub,
+			ObservedAt: pub,
+			Day:        p.date,
+			Quantity:   views,
+			Silent:     true,
+			DedupeKey:  core.SocialSnapshotKey("youtube", core.KindSocialPost, vidID, p.date, views, likes, comments, shares, dur, subsGained),
+			Payload:    postPayload,
+		}); err != nil {
+			return err
+		}
+		if isBreakout && p.index > 0 {
+			dropAt := pub.Add(4 * time.Hour)
+			if err := d.ingest(ctx, pipe, core.Event{
+				ID:         core.NewIDAt(dropAt),
+				Source:     "youtube",
+				Kind:       core.KindPostBreakout,
+				App:        demoYTHandle,
+				OccurredAt: dropAt,
+				ObservedAt: dropAt,
+				Day:        p.date,
+				Quantity:   views,
+				DedupeKey:  fmt.Sprintf("youtube:%s:%s", core.KindPostBreakout, vidID),
+				Payload:    postPayload,
+			}); err != nil {
+				return err
+			}
+		}
+	}
+
+	// Daily thumbnail reach snapshot (simulating YouTube Reporting API channel_reach_basic_a1,
+	// with a 2-day delivery lag).
+	if p.index <= p.span-3 && dayViews > 0 {
+		dayCTR := 0.058 + p.progress()*0.011 + rng.Float64()*0.012
+		dayImpr := int(math.Round(float64(dayViews) / dayCTR))
+		dayClicks := math.Round(float64(dayImpr)*dayCTR*100) / 100
+		reachAt := p.day.Add(23*time.Hour + 52*time.Minute)
+		reachPayload, err := json.Marshal(core.SocialReach{
+			Account:              demoYTHandle,
+			AccountID:            demoYTChannelID,
+			ThumbnailImpressions: dayImpr,
+			ThumbnailClicks:      dayClicks,
+			ByVideo:              videoReach,
+		})
+		if err != nil {
+			return fmt.Errorf("demo: encode yt reach: %w", err)
+		}
+		if err := d.ingest(ctx, pipe, core.Event{
+			ID:         core.NewIDAt(reachAt),
+			Source:     "youtube",
+			Kind:       core.KindSocialReach,
+			App:        demoYTHandle,
+			OccurredAt: reachAt,
+			ObservedAt: reachAt,
+			Day:        p.date,
+			Quantity:   dayImpr,
+			Silent:     true,
+			DedupeKey:  core.SocialSnapshotKey("youtube", core.KindSocialReach, demoYTChannelID, p.date, dayImpr, dayClicks),
+			Payload:    reachPayload,
+		}); err != nil {
+			return err
+		}
+	}
+
+	if p.index > 0 {
+		dayCurr := ""
+		if dayRevenue > 0 {
+			dayCurr = "USD"
+		}
+		sum := core.SocialDaySummary{
+			Account:      demoYTHandle,
+			URL:          demoYTURL,
+			Followers:    subs,
+			NetFollowers: netSubs,
+			Posts:        postCount,
+			Impressions:  dayViews,
+			Engagements:  dayEng,
+			WatchHours:   dayWatchHours,
+			Revenue:      dayRevenue,
+			Currency:     dayCurr,
+		}
+		sumPayload, err := json.Marshal(sum)
+		if err != nil {
+			return fmt.Errorf("demo: encode yt social day summary: %w", err)
+		}
+		at := p.day.Add(23*time.Hour + 56*time.Minute)
+		if err := d.ingest(ctx, pipe, core.Event{
+			ID:         core.NewIDAt(at),
+			Source:     "youtube",
+			Kind:       core.KindSocialDay,
+			App:        demoYTHandle,
+			OccurredAt: at,
+			ObservedAt: at,
+			Day:        p.date,
+			Amount:     dayRevenue,
+			Currency:   dayCurr,
+			Quantity:   max(netSubs, 0),
+			Chest:      true,
+			DedupeKey:  fmt.Sprintf("youtube:%s:%s:%s", core.KindSocialDay, demoYTChannelID, p.date),
 			Payload:    sumPayload,
 		}); err != nil {
 			return err

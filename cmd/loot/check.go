@@ -29,6 +29,7 @@ import (
 	"github.com/nickhirras/loot/internal/sources/snapcraft"
 	"github.com/nickhirras/loot/internal/sources/webhook"
 	xsource "github.com/nickhirras/loot/internal/sources/x"
+	"github.com/nickhirras/loot/internal/sources/youtube"
 )
 
 // checkTimeout caps the whole run: a source that hangs should not hang the
@@ -166,6 +167,14 @@ func runCheck(args []string) error {
 	if cfg.FacebookConfigured() {
 		src, err := newFacebook(cfg, quiet)
 		c := candidate{name: facebook.Name, err: err, note: fmt.Sprintf("%d page(s)", len(cfg.Sources.Facebook.Pages))}
+		if err == nil {
+			c.source = src
+		}
+		candidates = append(candidates, c)
+	}
+	if cfg.Sources.YouTube.Configured() {
+		src, err := newYouTube(cfg.Sources.YouTube, quiet)
+		c := candidate{name: youtube.Name, err: err, note: fmt.Sprintf("%d channel(s)", len(cfg.Sources.YouTube.Channels))}
 		if err == nil {
 			c.source = src
 		}

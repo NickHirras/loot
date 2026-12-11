@@ -444,6 +444,15 @@ func runServe(args []string) error {
 			log.Info("facebook source configured", "pages", socialTargetIDs(cfg.Sources.Facebook.Pages))
 		}
 	}
+	if !cfg.Demo.Enabled && cfg.Sources.YouTube.Configured() {
+		src, err := newYouTube(cfg.Sources.YouTube, log)
+		if err != nil {
+			log.Warn("youtube source unavailable", "error", err)
+		} else {
+			sources = append(sources, src)
+			log.Info("youtube source configured", "channels", youtubeChannelIDs(cfg.Sources.YouTube.Channels))
+		}
+	}
 	if !cfg.Demo.Enabled && cfg.Sources.Sentry.Enabled {
 		src, err := sentry.New(cfg.Sources.Sentry, log)
 		if err != nil {

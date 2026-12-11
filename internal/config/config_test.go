@@ -610,3 +610,71 @@ func TestInstagramAndFacebookEnvOverrides(t *testing.T) {
 		t.Errorf("unexpected facebook tuning fields: %+v", fb)
 	}
 }
+
+func TestYouTubePerChannelAndMixedConfig(t *testing.T) {
+	path := writeConfig(t, `
+sources:
+  youtube:
+    client_id: "123.apps.googleusercontent.com"
+    client_secret: "secret-abc"
+    api_key: "AIza-public-key"
+    currency: "USD"
+    channels:
+      - id: "mine"
+        refresh_token: "1//refresh-main"
+      - id: "mine"
+        refresh_token: "1//refresh-second"
+        track_revenue: false
+      - "@public_channel"
+`)
+	cfg, err := config.Load(path, true)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	yt := cfg.Sources.YouTube
+	if !yt.Configured() {
+		t.Fatalf("expected youtube to be configured")
+	}
+	if len(yt.Channels) != 3 {
+		t.Fatalf("expected 3 channels, got %d", len(yt.Channels))
+	}
+	if yt.Channels[0].ID != "mine" || yt.Channels[0].RefreshToken != "1//refresh-main" {
+		t.Errorf("channel 0 unexpected: %+v", yt.Channels[0])
+	}
+	if yt.Channels[1].TrackRevenue == nil || *yt.Channels[1].TrackRevenue {
+		t.Errorf("channel 1 track_revenue = %v, want false", yt.Channels[1].TrackRevenue)
+	}
+	if yt.Channels[2].ID != "@public_channel" || yt.Channels[2].HasOwnRefreshToken() {
+		t.Errorf("channel 2 unexpected: %+v", yt.Channels[2])
+	}
+}
+
+func TestYouTubeEnvOverrides(t *testing.T) {
+	t.Setenv("LOOT_YOUTUBE_CLIENT_ID", "cid")
+	t.Setenv("LOOT_YOUTUBE_CLIENT_SECRET", "csec")
+	t.Setenv("LOOT_YOUTUBE_REFRESH_TOKEN", "rtok")
+	t.Setenv("LOOT_YOUTUBE_CHANNELS", "mine, @other")
+	t.Setenv("LOOT_YOUTUBE_CURRENCY", "EUR")
+	t.Setenv("LOOT_YOUTUBE_TRACK_POSTS", "false")
+	t.Setenv("LOOT_YOUTUBE_TRACK_REVENUE", "true")
+	t.Setenv("LOOT_YOUTUBE_POST_WINDOW_DAYS", "45")
+	t.Setenv("LOOT_YOUTUBE_MAX_POSTS_PER_POLL", "30")
+	t.Setenv("LOOT_YOUTUBE_BREAKOUT_VIEWS", "25000")
+	t.Setenv("LOOT_YOUTUBE_BACKFILL_DAYS", "120")
+	t.Setenv("LOOT_YOUTUBE_POLL_INTERVAL", "2h")
+
+	cfg, err := config.Load("", false)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	yt := cfg.Sources.YouTube
+	if !yt.Configured() || len(yt.Channels) != 2 || yt.Channels[0].ID != "mine" || yt.Channels[1].ID != "@other" {
+		t.Fatalf("unexpected youtube env config: %+v", yt)
+	}
+	if yt.Currency != "EUR" || yt.PostWindowDays != 45 || yt.MaxPostsPerPoll != 30 || yt.BreakoutViews != 25000 || yt.BackfillDays != 120 || yt.PollInterval.String() != "2h0m0s" {
+		t.Errorf("unexpected youtube tuning: %+v", yt)
+	}
+	if yt.TrackPosts == nil || *yt.TrackPosts || yt.TrackRevenue == nil || !*yt.TrackRevenue {
+		t.Errorf("unexpected youtube booleans: track_posts=%v track_revenue=%v", yt.TrackPosts, yt.TrackRevenue)
+	}
+}

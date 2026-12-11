@@ -6,22 +6,80 @@
   import TrendChart from './TrendChart.svelte'
   import { currentLocale } from './locale'
   import type { HearthTrend, SocialGoal, TrendPoint } from './types'
-  import { BRAND_RANGES, dayLabel, delta, integer, integerCompact, percent } from './types'
+  import { BRAND_RANGES, dayLabel, delta, integer, integerCompact, money, percent } from './types'
   import { m } from '../paraglide/messages'
 
   $effect(() => untrack(() => brand.activate()))
 
-  type ChartMode = 'followers' | 'impressions'
+  type ChartMode = 'followers' | 'impressions' | 'watch_hours' | 'revenue'
   let chartMode = $state<ChartMode>('followers')
 
   const report = $derived(brand.report)
   const totals = $derived(report?.totals)
+  const displayCurrency = $derived(report?.display_currency || loot.stats?.display_currency || 'USD')
   const off = $derived(report ? !report.enabled : brand.enabled === false)
   const rangeLabel = $derived(report ? `${report.from} → ${report.to}` : '')
   const days = $derived(report?.days ?? [])
   const accounts = $derived(report?.accounts ?? [])
   const posts = $derived(report?.posts ?? [])
   const goals = $derived(report?.goals ?? [])
+  const yt = $derived(report?.youtube ?? null)
+  const ytHasInsights = $derived(
+    Boolean(
+      yt &&
+        (yt.has_retention ||
+          yt.has_reach ||
+          yt.has_audience_split ||
+          yt.traffic_sources.length > 0 ||
+          yt.videos.length > 0),
+    ),
+  )
+  const otherPosts = $derived(yt && yt.videos.length > 0 ? posts.filter((p) => p.source !== 'youtube') : posts)
+
+  const ytNonSubShare = $derived.by(() => {
+    if (!yt || !yt.has_audience_split) return 0
+    const total = yt.subscriber_views + yt.non_subscriber_views
+    return total > 0 ? yt.non_subscriber_views / total : 0
+  })
+
+  const ytNonSubWatchShare = $derived.by(() => {
+    if (!yt || !yt.has_audience_split) return 0
+    const total = yt.subscriber_watch_hours + yt.non_subscriber_watch_hours
+    return total > 0 ? yt.non_subscriber_watch_hours / total : 0
+  })
+
+  function formatDuration(sec: number): string {
+    const total = Math.max(0, Math.round(sec))
+    const h = Math.floor(total / 3600)
+    const min = Math.floor((total % 3600) / 60)
+    const s = total % 60
+    if (h > 0) return `${h}h ${String(min).padStart(2, '0')}m`
+    if (min > 0) return `${min}m ${String(s).padStart(2, '0')}s`
+    return `${s}s`
+  }
+
+  function trafficSourceLabel(src: string): string {
+    switch (src) {
+      case 'browse':
+        return m.brand_yt_traffic_browse()
+      case 'suggested':
+        return m.brand_yt_traffic_suggested()
+      case 'search':
+        return m.brand_yt_traffic_search()
+      case 'shorts':
+        return m.brand_yt_traffic_shorts()
+      case 'external':
+        return m.brand_yt_traffic_external()
+      default:
+        return m.brand_yt_traffic_other()
+    }
+  }
+
+  const activeChartMode = $derived.by((): ChartMode => {
+    if (chartMode === 'watch_hours' && !totals?.has_watch_hours) return 'followers'
+    if (chartMode === 'revenue' && !totals?.has_revenue) return 'followers'
+    return chartMode
+  })
 
   let ratioFmt: Intl.NumberFormat | null = null
   function ratioText(value: number): string {
@@ -39,14 +97,31 @@
   function goalMetricLabel(goal: SocialGoal): string {
     if (goal.metric === 'followers') return m.brand_goal_followers()
     if (goal.metric === 'impressions_90d') return m.brand_goal_impressions_90d()
+    if (goal.metric === 'subscribers') return m.brand_goal_subscribers()
+    if (goal.metric === 'watch_hours_365d') return m.brand_goal_watch_hours_365d()
+    if (goal.metric === 'shorts_views_90d') return m.brand_goal_shorts_views_90d()
     return goal.metric
+  }
+
+  function chartTitle(mode: ChartMode): string {
+    switch (mode) {
+      case 'followers':
+        return m.brand_chart_followers()
+      case 'impressions':
+        return m.brand_chart_impressions()
+      case 'watch_hours':
+        return m.brand_chart_watch_hours()
+      case 'revenue':
+        return m.brand_chart_revenue()
+    }
   }
 
   /** Converts the daily social series into TrendChart's HearthTrend shape. */
   const chartTrend = $derived.by((): HearthTrend | null => {
     if (!report || days.length === 0) return null
+    const mode = activeChartMode
 
-    if (chartMode === 'followers') {
+    if (mode === 'followers') {
       let peak = 0
       let peakDay = ''
       let firstVal: number | null = null
@@ -73,6 +148,65 @@
         current: lastVal,
         start: firstVal ?? 0,
         change: report.totals.net_followers,
+        peak,
+        peak_day: peakDay,
+        points,
+      }
+    }
+
+    if (mode === 'watch_hours') {
+      let running = 0
+      let peak = 0
+      let peakDay = ''
+      const points: TrendPoint[] = days.map((d) => {
+        running = Math.round((running + d.watch_hours) * 100) / 100
+        if (d.watch_hours >= peak) {
+          peak = d.watch_hours
+          peakDay = d.day
+        }
+        return { day: d.day, value: running, daily: d.watch_hours }
+      })
+      return {
+        metric: 'population',
+        range: '30d',
+        from: report.from,
+        to: report.to,
+        days: days.length,
+        kind: 'cumulative',
+        unit: 'count',
+        current: running,
+        start: 0,
+        change: running,
+        peak,
+        peak_day: peakDay,
+        points,
+      }
+    }
+
+    if (mode === 'revenue') {
+      let running = 0
+      let peak = 0
+      let peakDay = ''
+      const points: TrendPoint[] = days.map((d) => {
+        running = Math.round((running + d.revenue_base) * 100) / 100
+        if (d.revenue_base >= peak) {
+          peak = d.revenue_base
+          peakDay = d.day
+        }
+        return { day: d.day, value: running, daily: d.revenue_base }
+      })
+      return {
+        metric: 'revenue',
+        range: '30d',
+        from: report.from,
+        to: report.to,
+        days: days.length,
+        kind: 'cumulative',
+        unit: 'money',
+        display_currency: displayCurrency,
+        current: running,
+        start: 0,
+        change: running,
         peak,
         peak_day: peakDay,
         points,
@@ -181,6 +315,21 @@
             : m.brand_posts_note_plain({ total: integer(totals.lifetime_posts) })
           : ''}
       />
+      {#if totals.has_watch_hours}
+        <StatTile
+          label={m.brand_tile_watch_hours()}
+          value={ratioText(totals.watch_hours)}
+          delta={delta(totals.watch_hours, totals.watch_hours_prev)}
+        />
+      {/if}
+      {#if totals.has_revenue}
+        <StatTile
+          label={m.brand_tile_revenue()}
+          value={money(totals.revenue_base, displayCurrency)}
+          delta={delta(totals.revenue_base, totals.revenue_base_prev)}
+          note={totals.rpm > 0 ? m.brand_rpm_note({ rpm: money(totals.rpm, displayCurrency) }) : ''}
+        />
+      {/if}
     </div>
 
     {#if chartTrend}
@@ -189,35 +338,58 @@
           <div class="chart-tabs" role="tablist">
             <button
               class="chart-tab"
-              class:current={chartMode === 'followers'}
+              class:current={activeChartMode === 'followers'}
               role="tab"
-              aria-selected={chartMode === 'followers'}
+              aria-selected={activeChartMode === 'followers'}
               onclick={() => (chartMode = 'followers')}
             >
               {m.brand_chart_followers()}
             </button>
             <button
               class="chart-tab"
-              class:current={chartMode === 'impressions'}
+              class:current={activeChartMode === 'impressions'}
               role="tab"
-              aria-selected={chartMode === 'impressions'}
+              aria-selected={activeChartMode === 'impressions'}
               onclick={() => (chartMode = 'impressions')}
             >
               {m.brand_chart_impressions()}
             </button>
+            {#if totals.has_watch_hours}
+              <button
+                class="chart-tab"
+                class:current={activeChartMode === 'watch_hours'}
+                role="tab"
+                aria-selected={activeChartMode === 'watch_hours'}
+                onclick={() => (chartMode = 'watch_hours')}
+              >
+                {m.brand_chart_watch_hours()}
+              </button>
+            {/if}
+            {#if totals.has_revenue}
+              <button
+                class="chart-tab"
+                class:current={activeChartMode === 'revenue'}
+                role="tab"
+                aria-selected={activeChartMode === 'revenue'}
+                onclick={() => (chartMode = 'revenue')}
+              >
+                {m.brand_chart_revenue()}
+              </button>
+            {/if}
           </div>
           <span class="mono chart-meta">
-            {#if chartMode === 'followers'}
+            {#if activeChartMode === 'followers'}
               {signedInt(totals.net_followers)}
+            {:else if activeChartMode === 'watch_hours'}
+              {ratioText(totals.watch_hours)} hrs
+            {:else if activeChartMode === 'revenue'}
+              {money(totals.revenue_base, displayCurrency)}
             {:else}
               {integer(totals.impressions)}
             {/if}
           </span>
         </div>
-        <TrendChart
-          trend={chartTrend}
-          title={chartMode === 'followers' ? m.brand_chart_followers() : m.brand_chart_impressions()}
-        />
+        <TrendChart trend={chartTrend} title={chartTitle(activeChartMode)} />
       </div>
     {/if}
 
@@ -238,6 +410,9 @@
                   {#if acc.display_name}
                     <span class="display-name">{acc.display_name}</span>
                   {/if}
+                  {#if acc.monetized}
+                    <span class="met-pill">{m.brand_monetized_badge()}</span>
+                  {/if}
                 </div>
                 <div class="account-metrics mono">
                   <span><strong>{integer(acc.followers)}</strong> ({signedInt(acc.net_followers)})</span>
@@ -246,6 +421,17 @@
                   {/if}
                   {#if acc.listed > 0}
                     <span class="dim">{m.brand_listed_note({ count: integer(acc.listed) })}</span>
+                  {/if}
+                  {#if acc.watch_hours && acc.watch_hours > 0}
+                    <span class="dim">{m.brand_account_watch_hours({ hours: ratioText(acc.watch_hours) })}</span>
+                  {/if}
+                  {#if acc.revenue_base && acc.revenue_base > 0}
+                    <span class="rev-metric">
+                      <strong>{money(acc.revenue_base, displayCurrency)}</strong>
+                      {#if acc.rpm && acc.rpm > 0}
+                        <span class="dim">· {m.brand_rpm_note({ rpm: money(acc.rpm, displayCurrency) })}</span>
+                      {/if}
+                    </span>
                   {/if}
                 </div>
               </li>
@@ -288,7 +474,191 @@
       {/if}
     </div>
 
-    {#if posts.length > 0}
+    {#if yt && ytHasInsights}
+      <div class="yt-section">
+        <div class="section-head">
+          <h3>{m.brand_yt_heading()}</h3>
+          {#if !yt.has_reach}
+            <span class="yt-hint">{m.brand_yt_reach_hint()}</span>
+          {/if}
+        </div>
+
+        {#if yt.has_retention || yt.has_reach || yt.has_audience_split}
+          <div class="tiles">
+            {#if yt.has_reach}
+              <StatTile
+                label={m.brand_yt_tile_ctr()}
+                value={percent(yt.thumbnail_ctr)}
+                delta={delta(yt.thumbnail_ctr, yt.thumbnail_ctr_prev)}
+                note={m.brand_yt_tile_impressions_note({
+                  impressions: integerCompact(yt.thumbnail_impressions),
+                })}
+              />
+            {/if}
+            {#if yt.has_retention}
+              <StatTile
+                label={m.brand_yt_tile_avd()}
+                value={formatDuration(yt.avg_view_duration_sec)}
+                delta={delta(yt.avg_view_duration_sec, yt.avg_view_duration_prev)}
+                note={yt.avg_view_percentage > 0
+                  ? m.brand_yt_tile_retention_note({ pct: percent(yt.avg_view_percentage / 100) })
+                  : ''}
+              />
+            {/if}
+            {#if yt.has_audience_split}
+              <StatTile
+                label={m.brand_yt_tile_discovery()}
+                value={percent(ytNonSubShare)}
+                note={m.brand_yt_tile_discovery_note({
+                  non_sub: integerCompact(yt.non_subscriber_views),
+                  sub: integerCompact(yt.subscriber_views),
+                })}
+              />
+            {/if}
+          </div>
+        {/if}
+
+        {#if yt.traffic_sources.length > 0 || yt.has_audience_split}
+          <div class="split">
+            {#if yt.traffic_sources.length > 0}
+              <div class="panel">
+                <h3>{m.brand_yt_traffic_heading()}</h3>
+                <ul class="goal-list">
+                  {#each yt.traffic_sources as ts (ts.source)}
+                    <li class="goal-row">
+                      <div class="goal-top">
+                        <span><strong>{trafficSourceLabel(ts.source)}</strong></span>
+                        <span class="goal-right mono">
+                          <span>{percent(ts.share ?? 0)}</span>
+                          <span class="dim">· {integerCompact(ts.views)}</span>
+                          {#if ts.watch_hours && ts.watch_hours > 0}
+                            <span class="dim">· {ratioText(ts.watch_hours)}h</span>
+                          {/if}
+                        </span>
+                      </div>
+                      <div class="goal-bar" aria-hidden="true">
+                        <div class="goal-fill" style="width: {Math.round((ts.share ?? 0) * 100)}%"></div>
+                      </div>
+                    </li>
+                  {/each}
+                </ul>
+              </div>
+            {/if}
+
+            {#if yt.has_audience_split}
+              <div class="panel audience-panel">
+                <h3>{m.brand_yt_audience_heading()}</h3>
+                <div class="split-block">
+                  <div class="split-labels">
+                    <span>
+                      <span class="dot dot-discovery"></span>
+                      {m.brand_yt_audience_non_sub()} · <strong class="mono">{percent(ytNonSubShare)}</strong>
+                    </span>
+                    <span>
+                      <span class="dot dot-loyal"></span>
+                      {m.brand_yt_audience_sub()} · <strong class="mono">{percent(1 - ytNonSubShare)}</strong>
+                    </span>
+                  </div>
+                  <div class="stacked-bar" aria-hidden="true">
+                    <div class="stacked-discovery" style="width: {Math.round(ytNonSubShare * 100)}%"></div>
+                    <div class="stacked-loyal" style="width: {Math.round((1 - ytNonSubShare) * 100)}%"></div>
+                  </div>
+                  <div class="split-counts mono dim">
+                    <span>{integer(yt.non_subscriber_views)} views ({ratioText(yt.non_subscriber_watch_hours)}h · {percent(ytNonSubWatchShare)})</span>
+                    <span>{integer(yt.subscriber_views)} views ({ratioText(yt.subscriber_watch_hours)}h)</span>
+                  </div>
+                </div>
+                <p class="audience-note">{m.brand_yt_audience_note()}</p>
+              </div>
+            {/if}
+          </div>
+        {/if}
+
+        {#if yt.videos.length > 0}
+          <div class="panel posts-panel">
+            <h3>{m.brand_yt_videos_heading()}</h3>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>{m.brand_yt_col_video()}</th>
+                    <th class="num">{m.brand_col_date()}</th>
+                    <th class="num">{m.brand_yt_col_views()}</th>
+                    <th class="num">{m.brand_yt_col_watch_hours()}</th>
+                    <th class="num">{m.brand_yt_col_retention()}</th>
+                    {#if yt.has_reach}
+                      <th class="num">{m.brand_yt_col_ctr()}</th>
+                    {/if}
+                    <th class="num">{m.brand_yt_col_subs()}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each yt.videos as v (v.post_id)}
+                    <tr class:breakout={v.breakout} class:gateway={v.gateway && !v.breakout}>
+                      <td class="post-cell">
+                        <div class="post-head">
+                          {#if v.duration_seconds && v.duration_seconds > 0}
+                            <span class="dur-pill mono">{formatDuration(v.duration_seconds)}</span>
+                          {/if}
+                          {#if v.gateway}
+                            <span class="gateway-pill">{m.brand_yt_gateway_badge()}</span>
+                          {/if}
+                          {#if v.breakout}
+                            <span class="breakout-pill">{m.brand_breakout_badge()}</span>
+                          {/if}
+                        </div>
+                        {#if v.url && !loot.demo}
+                          <a class="post-text" href={v.url} target="_blank" rel="noreferrer">
+                            {v.title || v.post_id}
+                          </a>
+                        {:else}
+                          <span class="post-text">{v.title || v.post_id}</span>
+                        {/if}
+                      </td>
+                      <td class="num mono dim">{dayLabel(v.day)}</td>
+                      <td class="num mono strong">{integer(v.views)}</td>
+                      <td class="num mono">{v.watch_hours > 0 ? ratioText(v.watch_hours) : '—'}</td>
+                      <td class="num mono">
+                        {#if v.avg_view_duration_sec > 0 || v.avg_view_percentage > 0}
+                          <div>{v.avg_view_duration_sec > 0 ? formatDuration(v.avg_view_duration_sec) : '—'}</div>
+                          {#if v.avg_view_percentage > 0}
+                            <div class="dim sub-cell">{percent(v.avg_view_percentage / 100)}</div>
+                          {/if}
+                        {:else}
+                          <span class="dim">—</span>
+                        {/if}
+                      </td>
+                      {#if yt.has_reach}
+                        <td class="num mono">
+                          {#if v.thumbnail_impressions && v.thumbnail_impressions > 0}
+                            <div>{percent(v.thumbnail_ctr ?? 0)}</div>
+                            <div class="dim sub-cell">{integerCompact(v.thumbnail_impressions)}</div>
+                          {:else}
+                            <span class="dim">—</span>
+                          {/if}
+                        </td>
+                      {/if}
+                      <td class="num mono">
+                        {#if v.subscribers_gained > 0}
+                          <div class="strong">+{integer(v.subscribers_gained)}</div>
+                          {#if v.subscriber_rate > 0}
+                            <div class="dim sub-cell">{m.brand_yt_subs_rate({ rate: ratioText(v.subscriber_rate) })}</div>
+                          {/if}
+                        {:else}
+                          <span class="dim">—</span>
+                        {/if}
+                      </td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        {/if}
+      </div>
+    {/if}
+
+    {#if otherPosts.length > 0}
       <div class="panel posts-panel">
         <h3>{m.brand_posts_heading()}</h3>
         <div class="table-wrap">
@@ -306,7 +676,7 @@
               </tr>
             </thead>
             <tbody>
-              {#each posts as post (`${post.source}:${post.post_id}`)}
+              {#each otherPosts as post (`${post.source}:${post.post_id}`)}
                 <tr class:breakout={post.breakout}>
                   <td class="post-cell">
                     <div class="post-head">
@@ -516,6 +886,10 @@
     font-size: 0.8rem;
   }
 
+  .rev-metric {
+    color: var(--uncommon);
+  }
+
   .source-pill {
     display: inline-flex;
     align-items: center;
@@ -638,6 +1012,126 @@
 
   tr.breakout td {
     background: color-mix(in oklab, var(--epic) 5%, transparent);
+  }
+
+  tr.gateway td {
+    background: color-mix(in oklab, var(--uncommon) 5%, transparent);
+  }
+
+  .yt-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .section-head h3 {
+    margin: 0;
+  }
+
+  .yt-hint {
+    font-size: 0.75rem;
+    color: var(--text-faint);
+  }
+
+  .audience-panel {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .split-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .split-labels,
+  .split-counts {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+  }
+
+  .split-counts {
+    font-size: 0.74rem;
+  }
+
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    margin-right: 0.3rem;
+  }
+
+  .dot-discovery {
+    background: var(--accent);
+  }
+
+  .dot-loyal {
+    background: var(--uncommon);
+  }
+
+  .stacked-bar {
+    display: flex;
+    height: 10px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--bg);
+    border: 1px solid var(--border-soft);
+  }
+
+  .stacked-discovery {
+    background: linear-gradient(90deg, var(--rare), var(--accent));
+  }
+
+  .stacked-loyal {
+    background: linear-gradient(90deg, var(--uncommon), #67f0a6);
+  }
+
+  .audience-note {
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--text-faint);
+    line-height: 1.45;
+  }
+
+  .dur-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.05rem 0.38rem;
+    border-radius: 999px;
+    font-size: 0.66rem;
+    background: var(--bg);
+    color: var(--text-dim);
+    border: 1px solid var(--border-soft);
+  }
+
+  .gateway-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.05rem 0.4rem;
+    border-radius: 999px;
+    font-size: 0.66rem;
+    font-weight: 650;
+    background: color-mix(in oklab, var(--uncommon) 18%, transparent);
+    color: var(--uncommon);
+    border: 1px solid color-mix(in oklab, var(--uncommon) 40%, transparent);
+  }
+
+  .sub-cell {
+    font-size: 0.72rem;
   }
 
   .post-cell {

@@ -338,3 +338,319 @@ func TestSocialMultiPlatformXAndInstagram(t *testing.T) {
 		t.Fatalf("unexpected unscoped totals: followers=%d accounts=%d", allRep.Totals.Followers, len(allRep.Accounts))
 	}
 }
+
+func TestSocialYouTubeWatchHoursGoalsAndRevenue(t *testing.T) {
+	ctx := context.Background()
+	st := openSocialTestStore(t)
+	t0 := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	monetized := true
+
+	insert := func(ev core.Event) {
+		t.Helper()
+		if _, err := st.InsertEvent(ctx, ev); err != nil {
+			t.Fatalf("insert %s: %v", ev.DedupeKey, err)
+		}
+	}
+
+	// Day 1 (prev window): Dec 4
+	insert(core.Event{
+		ID:         core.NewIDAt(t0.Add(-24 * time.Hour)),
+		Source:     "youtube",
+		Kind:       core.KindSocialProfile,
+		App:        "@nickbuilds",
+		Product:    "Brand",
+		OccurredAt: t0.Add(-24 * time.Hour),
+		ObservedAt: t0.Add(-24 * time.Hour),
+		Day:        "2026-12-04",
+		Quantity:   1200,
+		Silent:     true,
+		DedupeKey:  "youtube:social_profile:@nickbuilds:2026-12-04:a",
+		Payload: mustJSON(t, core.SocialProfile{
+			Account:        "@nickbuilds",
+			AccountID:      "UC1234567890123456789012",
+			DisplayName:    "Nick Builds",
+			URL:            "https://www.youtube.com/@nickbuilds",
+			Followers:      1200,
+			Posts:          42,
+			LifetimeViews:  180000,
+			WatchHours365d: 3800,
+			ShortsViews90d: 450000,
+			DayViews:       2000,
+			DayWatchHours:  40.5,
+			Monetized:      &monetized,
+		}),
+	})
+	insert(core.Event{
+		ID:         core.NewIDAt(t0.Add(-24 * time.Hour)),
+		Source:     "youtube",
+		Kind:       core.KindAdRevenue,
+		App:        "@nickbuilds",
+		Product:    "Brand",
+		OccurredAt: t0.Add(-24 * time.Hour),
+		ObservedAt: t0.Add(-24 * time.Hour),
+		Day:        "2026-12-04",
+		Amount:     8.00,
+		AmountBase: 8.00,
+		Currency:   "USD",
+		Quantity:   0,
+		IsLedger:   true,
+		Silent:     true,
+		DedupeKey:  "youtube:ad_revenue:UC1234567890123456789012:2026-12-04",
+		Payload: mustJSON(t, core.SocialRevenue{
+			Account:          "@nickbuilds",
+			AccountID:        "UC1234567890123456789012",
+			Currency:         "USD",
+			EstimatedRevenue: 8.00,
+			AdRevenue:        6.50,
+			PremiumRevenue:   1.50,
+			Views:            2000,
+			WatchHours:       40.5,
+		}),
+	})
+
+	// Day 2 (in window): Dec 5
+	insert(core.Event{
+		ID:         core.NewIDAt(t0),
+		Source:     "youtube",
+		Kind:       core.KindSocialProfile,
+		App:        "@nickbuilds",
+		Product:    "Brand",
+		OccurredAt: t0,
+		ObservedAt: t0,
+		Day:        "2026-12-05",
+		Quantity:   1240,
+		Silent:     true,
+		DedupeKey:  "youtube:social_profile:@nickbuilds:2026-12-05:a",
+		Payload: mustJSON(t, core.SocialProfile{
+			Account:        "@nickbuilds",
+			AccountID:      "UC1234567890123456789012",
+			DisplayName:    "Nick Builds",
+			URL:            "https://www.youtube.com/@nickbuilds",
+			Followers:      1240,
+			Posts:          43,
+			LifetimeViews:  184500,
+			WatchHours365d: 4120.5,
+			ShortsViews90d: 465000,
+			DayViews:       4500,
+			DayWatchHours:  85.25,
+			Monetized:      &monetized,
+		}),
+	})
+	insert(core.Event{
+		ID:         core.NewIDAt(t0),
+		Source:     "youtube",
+		Kind:       core.KindSocialPost,
+		App:        "@nickbuilds",
+		Product:    "Brand",
+		OccurredAt: t0,
+		ObservedAt: t0,
+		Day:        "2026-12-05",
+		Quantity:   3200,
+		Silent:     true,
+		DedupeKey:  "youtube:social_post:vid1:2026-12-05:a",
+		Payload: mustJSON(t, core.SocialPost{
+			PostID:          "vid1",
+			Account:         "@nickbuilds",
+			Text:            "How I built Loot in Go + Svelte",
+			URL:             "https://www.youtube.com/watch?v=vid1",
+			PublishedAt:     t0,
+			Impressions:     3200,
+			Likes:           210,
+			Replies:         28,
+			DurationSeconds: 742,
+			WatchHours:      62.4,
+		}),
+	})
+	insert(core.Event{
+		ID:         core.NewIDAt(t0),
+		Source:     "youtube",
+		Kind:       core.KindAdRevenue,
+		App:        "@nickbuilds",
+		Product:    "Brand",
+		OccurredAt: t0,
+		ObservedAt: t0,
+		Day:        "2026-12-05",
+		Amount:     18.00,
+		AmountBase: 18.00,
+		Currency:   "USD",
+		Quantity:   0,
+		IsLedger:   true,
+		Silent:     true,
+		DedupeKey:  "youtube:ad_revenue:UC1234567890123456789012:2026-12-05",
+		Payload: mustJSON(t, core.SocialRevenue{
+			Account:          "@nickbuilds",
+			AccountID:        "UC1234567890123456789012",
+			Currency:         "USD",
+			EstimatedRevenue: 18.00,
+			AdRevenue:        15.00,
+			PremiumRevenue:   3.00,
+			Views:            4500,
+			WatchHours:       85.25,
+		}),
+	})
+
+	rep, err := st.Scoped("Brand").Social(ctx, "2026-12-05", "2026-12-05")
+	if err != nil {
+		t.Fatalf("social: %v", err)
+	}
+	if !rep.Enabled {
+		t.Fatalf("expected enabled=true")
+	}
+	// Impressions should come from DayViews (4500), not double-counted with video views (3200).
+	if rep.Totals.Impressions != 4500 || rep.Totals.ImpressionsPrev != 2000 {
+		t.Fatalf("impressions = %d (prev %d), want 4500 (prev 2000)", rep.Totals.Impressions, rep.Totals.ImpressionsPrev)
+	}
+	if !rep.Totals.HasWatchHours || rep.Totals.WatchHours != 85.25 || rep.Totals.WatchHoursPrev != 40.5 {
+		t.Fatalf("watch hours = %v (prev %v), want 85.25 (prev 40.5)", rep.Totals.WatchHours, rep.Totals.WatchHoursPrev)
+	}
+	if !rep.Totals.HasRevenue || rep.Totals.RevenueBase != 18.00 || rep.Totals.RevenueBasePrev != 8.00 {
+		t.Fatalf("revenue = %v (prev %v), want 18 (prev 8)", rep.Totals.RevenueBase, rep.Totals.RevenueBasePrev)
+	}
+	// RPM = 18.00 / (4500 / 1000) = 4.00
+	if rep.Totals.RPM != 4.0 {
+		t.Fatalf("rpm = %v, want 4.0", rep.Totals.RPM)
+	}
+	if len(rep.Goals) != 4 {
+		t.Fatalf("expected 4 YouTube YPP goals, got %d: %+v", len(rep.Goals), rep.Goals)
+	}
+	if !rep.Goals[0].Met || !rep.Goals[1].Met || !rep.Goals[2].Met || rep.Goals[3].Met {
+		t.Fatalf("unexpected YPP goal met flags: %+v", rep.Goals)
+	}
+
+	// Vault must also include YouTube ad_revenue in revenue without inflating paid units!
+	vault, err := st.Scoped("Brand").VaultSummary(ctx, "2026-12-05", "2026-12-05", "USD", "2026-12-05")
+	if err != nil {
+		t.Fatalf("vault summary: %v", err)
+	}
+	if vault.Totals.RevenueBase != 18.00 || vault.PrevTotals.RevenueBase != 8.00 {
+		t.Fatalf("vault revenue = %v (prev %v), want 18 (prev 8)", vault.Totals.RevenueBase, vault.PrevTotals.RevenueBase)
+	}
+	if vault.Totals.Units != 0 {
+		t.Fatalf("vault units = %d, want 0 (ad revenue must not count as paid app units)", vault.Totals.Units)
+	}
+}
+
+func TestSocialYouTubeCreatorGrowthAndReach(t *testing.T) {
+	ctx := context.Background()
+	st := openSocialTestStore(t)
+	t0 := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+
+	insert := func(ev core.Event) {
+		t.Helper()
+		if _, err := st.InsertEvent(ctx, ev); err != nil {
+			t.Fatalf("insert %s: %v", ev.DedupeKey, err)
+		}
+	}
+
+	insert(core.Event{
+		ID:         core.NewIDAt(t0),
+		Source:     "youtube",
+		Kind:       core.KindSocialProfile,
+		App:        "@mira_builds",
+		Product:    "Brand",
+		OccurredAt: t0,
+		ObservedAt: t0,
+		Day:        "2026-12-10",
+		Quantity:   2000,
+		Silent:     true,
+		DedupeKey:  "youtube:social_profile:@mira_builds:2026-12-10:a",
+		Payload: mustJSON(t, core.SocialProfile{
+			Account:                 "@mira_builds",
+			Followers:               2000,
+			Posts:                   40,
+			DayViews:                5000,
+			DayWatchHours:           120,
+			AvgViewDurationSec:      340,
+			AvgViewPercentage:       48.5,
+			SubscriberViews:         1600,
+			NonSubscriberViews:      3400,
+			SubscriberWatchHours:    42,
+			NonSubscriberWatchHours: 78,
+			TrafficSources: []core.SocialTrafficPoint{
+				{Source: "browse", Views: 2200, WatchHours: 55},
+				{Source: "suggested", Views: 1500, WatchHours: 38},
+				{Source: "search", Views: 1300, WatchHours: 27},
+			},
+		}),
+	})
+
+	insert(core.Event{
+		ID:         core.NewIDAt(t0),
+		Source:     "youtube",
+		Kind:       core.KindSocialPost,
+		App:        "@mira_builds",
+		Product:    "Brand",
+		OccurredAt: t0,
+		ObservedAt: t0,
+		Day:        "2026-12-10",
+		Quantity:   4000,
+		Silent:     true,
+		DedupeKey:  "youtube:social_post:vidGate:2026-12-10:a",
+		Payload: mustJSON(t, core.SocialPost{
+			PostID:             "vidGate",
+			Account:            "@mira_builds",
+			Text:               "Gateway Tutorial Video",
+			URL:                "https://www.youtube.com/watch?v=vidGate",
+			PublishedAt:        t0,
+			Impressions:        4000,
+			Likes:              280,
+			Replies:            35,
+			Reposts:            24,
+			DurationSeconds:    720,
+			WatchHours:         95.5,
+			AvgViewDurationSec: 365,
+			AvgViewPercentage:  50.7,
+			SubscribersGained:  64,
+		}),
+	})
+
+	insert(core.Event{
+		ID:         core.NewIDAt(t0),
+		Source:     "youtube",
+		Kind:       core.KindSocialReach,
+		App:        "@mira_builds",
+		Product:    "Brand",
+		OccurredAt: t0,
+		ObservedAt: t0,
+		Day:        "2026-12-10",
+		Quantity:   40000,
+		Silent:     true,
+		DedupeKey:  "youtube:social_reach:@mira_builds:2026-12-10:a",
+		Payload: mustJSON(t, core.SocialReach{
+			Account:              "@mira_builds",
+			ThumbnailImpressions: 40000,
+			ThumbnailClicks:      2800, // 7.0% CTR
+			ByVideo: map[string]core.SocialVideoReach{
+				"vidGate": {Impressions: 30000, Clicks: 2250}, // 7.5% CTR
+			},
+		}),
+	})
+
+	rep, err := st.Scoped("Brand").Social(ctx, "2026-12-10", "2026-12-10")
+	if err != nil {
+		t.Fatalf("social: %v", err)
+	}
+	if rep.YouTube == nil {
+		t.Fatalf("expected rep.YouTube to be populated")
+	}
+	yt := rep.YouTube
+	if !yt.HasRetention || yt.AvgViewDurationSec != 340 || yt.AvgViewPercentage != 48.5 {
+		t.Fatalf("unexpected retention: %+v", yt)
+	}
+	if !yt.HasAudienceSplit || yt.SubscriberViews != 1600 || yt.NonSubscriberViews != 3400 {
+		t.Fatalf("unexpected audience split: %+v", yt)
+	}
+	if len(yt.TrafficSources) != 3 || yt.TrafficSources[0].Source != "browse" || yt.TrafficSources[0].Views != 2200 {
+		t.Fatalf("unexpected traffic sources: %+v", yt.TrafficSources)
+	}
+	if !yt.HasReach || yt.ThumbnailImpressions != 40000 || yt.ThumbnailCTR != 0.07 {
+		t.Fatalf("unexpected reach: %+v", yt)
+	}
+	if len(yt.Videos) != 1 {
+		t.Fatalf("expected 1 youtube video, got %d", len(yt.Videos))
+	}
+	v := yt.Videos[0]
+	if !v.Gateway || v.SubscribersGained != 64 || v.SubscriberRate != 16.0 || v.ThumbnailImpressions != 30000 || v.ThumbnailCTR != 0.075 {
+		t.Fatalf("unexpected video row: %+v", v)
+	}
+}

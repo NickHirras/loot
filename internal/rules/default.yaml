@@ -463,6 +463,81 @@ rules:
   # -------------------------------------------------------------------- Social
   # Platform-agnostic personal brand drops: follower milestones, breakout posts,
   # and daily chest summaries. Works across X, YouTube, TikTok and Instagram.
+  - name: youtube-subscribers-milestone-legendary
+    match:
+      source: youtube
+      kind: followers_milestone
+      min_quantity: 10000
+    then:
+      rarity: legendary
+      title: "{{.QuantityFmt}} subscribers on {{.SourceName}}"
+      subtitle: "{{.App}} · milestone"
+      xp: 1000
+
+  - name: youtube-subscribers-milestone-epic
+    match:
+      source: youtube
+      kind: followers_milestone
+      min_quantity: 1000
+    then:
+      rarity: epic
+      title: "{{.QuantityFmt}} subscribers on {{.SourceName}}"
+      subtitle: "{{.App}} · milestone"
+      xp: 400
+
+  - name: youtube-subscribers-milestone
+    match:
+      source: youtube
+      kind: followers_milestone
+    then:
+      rarity: rare
+      title: "{{.QuantityFmt}} subscribers on {{.SourceName}}"
+      subtitle: "{{.App}} · milestone"
+      xp: 150
+
+  - name: youtube-video-breakout-record
+    match:
+      source: youtube
+      kind: post_breakout
+      record_high: true
+    then:
+      rarity: epic
+      title: "Record video on {{.SourceName}}: {{.QuantityFmt}} views"
+      subtitle: "{{if .Payload.text}}{{.Payload.text}}{{else}}{{.App}}{{end}}"
+      xp: 350
+
+  - name: youtube-video-breakout
+    match:
+      source: youtube
+      kind: post_breakout
+    then:
+      rarity: rare
+      title: "Breakout video on {{.SourceName}}: {{.QuantityFmt}} views"
+      subtitle: "{{if .Payload.text}}{{.Payload.text}}{{else}}{{.App}}{{end}}"
+      xp: 120
+
+  - name: youtube-day-record
+    match:
+      source: youtube
+      kind: social_day
+      record_high: true
+      min_quantity: 1
+    then:
+      rarity: epic
+      title: "Best subscriber day ever on {{.SourceName}}"
+      subtitle: "+{{.QuantityFmt}} subscribers{{if .App}} · {{.App}}{{end}}"
+      xp: 300
+
+  - name: youtube-day
+    match:
+      source: youtube
+      kind: social_day
+    then:
+      rarity: common
+      title: "{{if gt .Quantity 0}}+{{.QuantityFmt}} subscribers{{else}}Daily update{{end}} on {{.SourceName}}"
+      subtitle: "{{.App}}{{if .Payload.impressions}} · {{.Payload.impressions}} views{{end}}{{if gt .Amount 0.0}} · {{.AmountFmt}}{{end}}"
+      xp: 10
+
   - name: social-followers-milestone-legendary
     match:
       kind: followers_milestone

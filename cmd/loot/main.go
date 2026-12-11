@@ -17,7 +17,7 @@ Usage:
   loot serve  [flags]        Run the API, websocket stream, sources and dashboard (default)
   loot report [section]      Pull metrics and reports from a running server (--json for agents)
   loot mcp    [flags]        Run an MCP stdio server exposing Loot metrics to AI agents
-  loot auth   hash|token     Generate bcrypt password hashes or random API tokens
+  loot auth   hash|token|youtube  Generate bcrypt hashes, API tokens, or YouTube OAuth refresh tokens
   loot tail   [flags]        Stream drops into your terminal
   loot check  [flags]        Verify every configured source and exit
   loot apps   [remap]        Show which apps map to which product, or recompute them

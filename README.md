@@ -39,7 +39,7 @@ Loot is a single Go binary with an embedded Svelte dashboard and a SQLite databa
 
 ## Try it in 10 seconds (demo mode)
 
-Loot ships with a whole fictional business inside it. `--demo` fills a **separate** database with four months of plausible history for three invented apps (an App Store subscription business, a weather app that spikes at weekends, a Linux tide clock on Flathub) plus personal-brand X (`@mira_builds`), Instagram (`@mira.builds`), and Facebook (`@mirabuilds`) accounts, and then keeps emitting live events while you watch.
+Loot ships with a whole fictional business inside it. `--demo` fills a **separate** database with four months of plausible history for three invented apps (an App Store subscription business, a weather app that spikes at weekends, a Linux tide clock on Flathub) plus personal-brand X (`@mira_builds`), Instagram (`@mira.builds`), Facebook (`@mirabuilds`), and monetized YouTube (`@mira_builds`) accounts, and then keeps emitting live events while you watch.
 
 ```bash
 docker run --rm -p 8080:8080 -e LOOT_DEMO=1 ghcr.io/nickhirras/loot:latest
@@ -68,7 +68,7 @@ A few knobs:
 
 ## What it looks like
 
-Eight screens, all of them demo data at 1400×900. Because the demo world comes from a fixed seed, they are reproducible: [`docs/screenshots/capture.mjs`](docs/screenshots/capture.mjs) re-shoots every one of them against `loot serve --demo`.
+Ten screens, all of them demo data at 1400×900. Because the demo world comes from a fixed seed, they are reproducible: [`docs/screenshots/capture.mjs`](docs/screenshots/capture.mjs) re-shoots every one of them against `loot serve --demo`.
 
 <table>
 <tr>
@@ -99,6 +99,16 @@ Eight screens, all of them demo data at 1400×900. Because the demo world comes 
 <td width="50%">
 <img src="docs/screenshots/hearth-trend-population.png" alt="Hearth metric drill-in: civilization population over time with daily additions underneath and the globe below">
 <b>Hearth trends (civilization)</b>: settlements, population, revenue, the fleet, GitHub release downloads, individual countries and total XP all open inline beside the sidebar.
+</td>
+</tr>
+<tr>
+<td width="50%">
+<img src="docs/screenshots/brand.png" alt="The Brand tab: followers, impressions, watch hours, creator revenue with RPM, daily trend chart, accounts and monetization eligibility">
+<b>Brand</b>: personal-brand growth across X, Instagram, Facebook Pages and YouTube — followers, views, watch hours, creator revenue &amp; RPM, and monetization eligibility gates.
+</td>
+<td width="50%">
+<img src="docs/screenshots/brand-youtube.png" alt="YouTube growth and packaging: thumbnail CTR, average view duration, non-subscriber share, traffic sources, discovery vs loyalty and YouTube videos table">
+<b>YouTube growth &amp; packaging</b>: thumbnail CTR &amp; impressions, average view duration &amp; retention, traffic sources, discovery vs. loyalty split, and top/gateway subscriber-driving videos.
 </td>
 </tr>
 <tr>
@@ -424,6 +434,7 @@ Each has its own guide with setup steps, config (YAML + env), what it emits, and
 | X / Twitter (API v2, 3h) | [docs/sources/x.md](docs/sources/x.md) | daily profile snapshots (followers, following, posts, listed), recent post metrics (impressions, bookmarks, engagements), follower milestones, breakout post drops, `social_day` chests |
 | Instagram (Graph API, 3h) | [docs/sources/instagram.md](docs/sources/instagram.md) | daily profile snapshots (followers, following, posts), recent post & Reel insights (views, saves, shares, likes, comments), follower milestones, breakout post drops, `social_day` chests |
 | Facebook Pages (Graph API, 3h) | [docs/sources/facebook.md](docs/sources/facebook.md) | daily Page follower snapshots, recent post performance (`post_media_view`, reactions, comments, shares), follower milestones, breakout post drops, `social_day` chests |
+| YouTube (Data API v3 + Analytics API v2 + optional Reporting API, 3h) | [docs/sources/youtube.md](docs/sources/youtube.md) | daily channel growth (subscribers, views, watch hours), retention (AVD &amp; avg % viewed), traffic sources, discovery vs. loyalty (`subscribedStatus`), YPP eligibility (500/1k subs, 4k watch hours/365d, 10M Shorts views/90d), per-video sub conversion &amp; Gateway videos, optional thumbnail impressions &amp; CTR (`channel_reach_basic_a1`), settled YPP revenue (`ad_revenue` into Vault, Hearth &amp; Brand), `social_day` chests |
 | Generic webhook (`POST /hooks/webhook`) | [docs/sources/webhook.md](docs/sources/webhook.md) | anything: name your kind, rarity, title; batch posts; optional ledger amounts |
 | Play Vitals (Developer Reporting API, 6h) | [docs/sources/crashes.md](docs/sources/crashes.md) | daily crashes/ANRs per version (reuses the Play service account); feeds boss fights |
 | Sentry (`POST /hooks/sentry`) | [docs/sources/crashes.md](docs/sources/crashes.md) | issue created/regressed → crashes; resolved → slays the boss |
@@ -669,11 +680,12 @@ Be clear about what the ships are: **a visualization, not a location**. These pe
 
 ## Brand
 
-If you are building a personal brand alongside your apps, the **Brand** tab (`#/brand`) tracks social growth without mixing followers into your app install counts or Hearth settlements. Like **Road**, the tab stays hidden until a social source has reported data.
+If you are building a personal brand or creator channels alongside your apps, the **Brand** tab (`#/brand`) tracks social growth and creator monetization without mixing followers into your app install counts or Hearth settlements. Like **Road**, the tab stays hidden until a social source has reported data.
 
-- **Shared social model**: sources emit normalized snapshots (`social_profile`, `social_post`) and gamified drops (`followers_milestone`, `post_breakout`, `social_day` chests), starting with **X** ([docs/sources/x.md](docs/sources/x.md)) and designed so future platforms (YouTube, TikTok, Instagram) land in the same charts and rules.
-- **Metrics that matter**: current followers and period net gain, following and follower/following ratio, daily and 90-day impressions, engagement rate with bookmarks highlighted, posts published, a clickable top/breakout posts table, and platform monetization eligibility progress bars (for X: 500 followers and 5M organic impressions in 90 days).
-- **Scoped cleanly**: map your social handles to a product in `apps:` (e.g. `Personal Brand`) to isolate brand drops and metrics in the header selector, or leave it on **All apps** to see your whole indie empire together.
+- **Shared social model**: **X** ([docs/sources/x.md](docs/sources/x.md)), **Instagram** ([docs/sources/instagram.md](docs/sources/instagram.md)), **Facebook Pages** ([docs/sources/facebook.md](docs/sources/facebook.md)), and **YouTube** ([docs/sources/youtube.md](docs/sources/youtube.md)) emit normalized snapshots (`social_profile`, `social_post`, `social_reach`) and gamified drops (`followers_milestone`, `post_breakout`, `social_day` chests), supporting multiple accounts and per-account tokens.
+- **Growth & monetization**: followers/subscribers and period net gain, views/impressions, watch hours, engagement rate, creator revenue & RPM, clickable top/breakout posts, and platform monetization eligibility progress bars (X Creator Revenue Sharing, Instagram Gifts/Subscriptions, Facebook Stars/Subscriptions, and YouTube Partner Program Fan Funding + Ad Revenue 500/1k subs, 4,000 watch hours/365d, and 10M Shorts views/90d).
+- **YouTube growth & packaging**: for OAuth-connected YouTube channels (run `loot auth youtube` once per Google/Brand Account), Loot surfaces **Average View Duration & Retention %**, **Traffic Sources** (Browse, Suggested, Search, Shorts, External), **Discovery vs. Loyalty** (`subscribedStatus` non-subscribers vs. subscribers), **Thumbnail Impressions & CTR** (via the optional YouTube Reporting API `channel_reach_basic_a1` job), and a dedicated **YouTube videos** table flagging top subscriber-converting **Gateway** videos. Settled YPP revenue also emits silent `ad_revenue` ledger rows so it flows into **Vault** and **Hearth** revenue automatically without inflating app unit counts.
+- **Scoped cleanly**: map your social handles and YouTube channels to a product in `apps:` (e.g. `Personal Brand`) to isolate brand drops, revenue, and metrics in the header selector, or leave it on **All apps** to see your whole indie empire together.
 
 ## Quests & mysteries
 
@@ -876,7 +888,7 @@ Every read endpoint accepts `?app=<product>` to scope results to one app. See [d
 | `GET /api/hearth/trend?metric=population&range=30d` | daily time series for one Hearth metric (`audience`, `population`, `settlements`, `revenue`, `fleet`, `downloads`, `country`, `xp`) over `7d`, `30d`, `90d`, `ytd`, `1y` or `all` |
 | `GET /api/reviews?range=90d` | rating averages, per-app/store breakdown, star distribution, daily rating trend and written reviews (`source`, `stars=1..5\|low`, `limit`) |
 | `GET /api/funnel?days=14` | acquisition funnel: ad spend, impressions, clicks, conversions, installs, revenue, `as_of` lag and automated notes |
-| `GET /api/social?days=30` | personal brand report: profile standings, daily follower & impression curves, top/breakout posts, and monetization eligibility gates |
+| `GET /api/social?days=30` | personal brand report: profile standings, daily follower/impression/watch-hour/revenue curves, top/breakout posts, monetization eligibility gates, and YouTube growth insights (retention, traffic sources, audience split, thumbnail CTR, gateway videos) |
 | `GET /api/recap?month=YYYY-MM` | monthly or yearly (`?season=YYYY`) recap with period deltas and highlights |
 | `GET /api/codex` | achievements, lifetime totals and all-time records |
 | `GET /api/stats` | XP total, drop counts by rarity and source, countries seen, chests waiting, badge counts, known apps |

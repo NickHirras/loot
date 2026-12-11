@@ -1320,6 +1320,13 @@ export interface SocialTotals {
   quotes: number
   bookmarks: number
   breakout_posts: number
+  watch_hours: number
+  watch_hours_prev: number
+  has_watch_hours: boolean
+  revenue_base: number
+  revenue_base_prev: number
+  rpm: number
+  has_revenue: boolean
 }
 
 export interface SocialAccount {
@@ -1333,6 +1340,7 @@ export interface SocialAccount {
   follower_ratio: number
   listed: number
   lifetime_posts: number
+  lifetime_views?: number
   net_followers: number
   posts_in_range: number
   impressions: number
@@ -1340,6 +1348,12 @@ export interface SocialAccount {
   engagements: number
   bookmarks: number
   engagement_rate: number
+  watch_hours?: number
+  watch_hours_365d?: number
+  shorts_views_90d?: number
+  revenue_base?: number
+  rpm?: number
+  monetized?: boolean
   last_day?: string
 }
 
@@ -1356,6 +1370,60 @@ export interface SocialDayPoint {
   replies: number
   reposts: number
   engagement_rate: number
+  watch_hours: number
+  revenue_base: number
+  thumbnail_impressions?: number
+  thumbnail_ctr?: number
+}
+
+export interface SocialTrafficPoint {
+  source: string
+  views: number
+  watch_hours?: number
+  share?: number
+}
+
+export interface SocialYouTubeVideo {
+  post_id: string
+  account: string
+  title: string
+  url?: string
+  day: string
+  published_at: string
+  views: number
+  watch_hours: number
+  duration_seconds?: number
+  avg_view_duration_sec: number
+  avg_view_percentage: number
+  likes: number
+  comments: number
+  shares: number
+  subscribers_gained: number
+  subscriber_rate: number
+  thumbnail_impressions?: number
+  thumbnail_ctr?: number
+  breakout: boolean
+  gateway: boolean
+}
+
+export interface SocialYouTubeInsights {
+  avg_view_duration_sec: number
+  avg_view_duration_prev: number
+  avg_view_percentage: number
+  avg_view_percentage_prev: number
+  has_retention: boolean
+  thumbnail_impressions: number
+  thumbnail_impressions_prev: number
+  thumbnail_ctr: number
+  thumbnail_ctr_prev: number
+  has_reach: boolean
+  subscriber_views: number
+  non_subscriber_views: number
+  subscriber_watch_hours: number
+  non_subscriber_watch_hours: number
+  has_audience_split: boolean
+  traffic_sources: SocialTrafficPoint[]
+  videos: SocialYouTubeVideo[]
 }
 
 export interface SocialPostRow {
@@ -1375,6 +1443,8 @@ export interface SocialPostRow {
   bookmarks: number
   engagements: number
   engagement_rate: number
+  duration_seconds?: number
+  watch_hours?: number
   breakout: boolean
 }
 
@@ -1394,6 +1464,7 @@ export interface SocialGoal {
 export interface SocialReport {
   enabled: boolean
   product?: string
+  display_currency?: string
   from: string
   to: string
   totals: SocialTotals
@@ -1401,4 +1472,5 @@ export interface SocialReport {
   days: SocialDayPoint[]
   posts: SocialPostRow[]
   goals: SocialGoal[]
+  youtube?: SocialYouTubeInsights
 }

@@ -283,6 +283,7 @@ var sourceDisplayNames = map[string]string{
 	"x":                   "X",
 	"instagram":           "Instagram",
 	"facebook":            "Facebook",
+	"youtube":             "YouTube",
 	"loot":                "Loot",
 	"dev":                 "dev",
 }

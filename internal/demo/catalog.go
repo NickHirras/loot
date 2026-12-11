@@ -30,6 +30,9 @@ func Products() config.Products {
 		if a.Flatpak != "" {
 			match["flathub"] = []string{a.Flatpak}
 		}
+		if a.MicrosoftStore {
+			match["microsoftstore"] = []string{a.Name}
+		}
 		out = append(out, config.Product{Name: a.Name, Match: match})
 	}
 	out = append(out, config.Product{
@@ -38,6 +41,7 @@ func Products() config.Products {
 			"x":         {demoXHandle},
 			"instagram": {demoIGHandle},
 			"facebook":  {demoFBHandle},
+			"youtube":   {demoYTHandle},
 		},
 	})
 	return out
@@ -165,10 +169,15 @@ type app struct {
 	Package string
 	// Flatpak is the Flathub app id, empty for apps that are not on Flathub.
 	Flatpak string
-	// AppStore, Play and Flathub say which sources report this app at all.
-	AppStore bool
-	Play     bool
-	Flathub  bool
+	// MicrosoftStoreID is the 12-character Microsoft Store product id, empty
+	// for apps that are not on Microsoft Store.
+	MicrosoftStoreID string
+	// AppStore, Play, Flathub and MicrosoftStore say which sources report this
+	// app at all.
+	AppStore       bool
+	Play           bool
+	Flathub        bool
+	MicrosoftStore bool
 	// RevenueCat says whether subscriptions also arrive in real time.
 	RevenueCat bool
 	// AppStoreBase and PlayBase are paid units on the first day of the
@@ -234,20 +243,22 @@ type fight struct {
 // that lives on Flathub.
 var apps = []app{
 	{
-		Name:         "Lumen Notes",
-		AppleID:      "1642305517",
-		Package:      "com.lumenlabs.notes",
-		AppStore:     true,
-		Play:         true,
-		RevenueCat:   true,
-		AppStoreBase: 21,
-		PlayBase:     12,
-		InstallBase:  240,
-		Weekend:      0.78,
-		Growth:       2.1,
-		Subscribers:  1480,
-		CrashBase:    6,
-		CrashVersion: "4.1.3",
+		Name:             "Lumen Notes",
+		AppleID:          "1642305517",
+		Package:          "com.lumenlabs.notes",
+		MicrosoftStoreID: "9NBLGGH4LUMN",
+		AppStore:         true,
+		Play:             true,
+		MicrosoftStore:   true,
+		RevenueCat:       true,
+		AppStoreBase:     21,
+		PlayBase:         12,
+		InstallBase:      240,
+		Weekend:          0.78,
+		Growth:           2.1,
+		Subscribers:      1480,
+		CrashBase:        6,
+		CrashVersion:     "4.1.3",
 		// The fight the demo opens on: a bad build six days ago, a staged
 		// rollout draining it since. It is deliberately still standing —
 		// the whole point of the Quests tab is the one you have not won yet.

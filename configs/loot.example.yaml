@@ -272,6 +272,36 @@ sources:
     breakout_impressions: 10000     # views threshold for post_breakout drops
     poll_interval: 3h
 
+  youtube:
+    # YouTube channels (Data API v3 + Analytics API v2): tracks subscribers,
+    # daily views, watch hours, YPP eligibility (500/1k subs, 4k watch hours
+    # in 365d, 10M Shorts views in 90d), recent videos & breakouts, and
+    # optional YPP monetization revenue (flows into Vault, Hearth, and Brand).
+    # Run `loot auth youtube` once per Google/Brand Account to obtain a refresh
+    # token. See docs/sources/youtube.md.
+    client_id: ""                   # Google OAuth 2.0 client ID (or client_id_path)
+    client_id_path: ""
+    client_secret: ""               # Google OAuth 2.0 client secret (or client_secret_path)
+    client_secret_path: ""
+    refresh_token: ""               # default OAuth refresh token (or refresh_token_path)
+    refresh_token_path: ""
+    api_key: ""                     # optional Data API v3 key for public-only channels
+    api_key_path: ""
+    channels: []
+    # - id: "mine"                  # primary channel via default refresh_token
+    # - id: "mine"                  # second channel / Brand Account with its own refresh token
+    #   refresh_token_path: "/etc/loot/youtube-second-refresh-token"
+    # - "@public_channel"           # public-only channel using api_key (no watch hours/revenue)
+    currency: "USD"                 # Analytics Monetary API currency (default USD)
+    track_posts: true               # set false for channel metrics only
+    track_revenue: true             # set false to skip YPP monetary queries
+    track_reach: true               # poll Reporting API channel_reach_basic_a1 for impressions & CTR
+    post_window_days: 30            # trailing days of uploads refreshed each poll
+    max_posts_per_poll: 25          # 1..50
+    breakout_views: 10000           # views threshold for post_breakout drops
+    backfill_days: 90               # Analytics history loaded on first run (1..365)
+    poll_interval: 3h
+
   # ------------------------------------------------------------------ crashes
   # The three ways crashes reach Loot. A crash never makes a drop of its own —
   # instead, a crash cluster that breaks away from its own baseline becomes a

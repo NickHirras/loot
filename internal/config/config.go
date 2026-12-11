@@ -164,6 +164,7 @@ type Sources struct {
 	X         X         `yaml:"x"`
 	Instagram Instagram `yaml:"instagram"`
 	Facebook  Facebook  `yaml:"facebook"`
+	YouTube   YouTube   `yaml:"youtube"`
 }
 
 // GoogleAnalytics configures the Google Analytics 4 (Firebase Analytics) Data
@@ -428,6 +429,134 @@ func (fb Facebook) Configured() bool {
 	}
 	for _, p := range fb.Pages {
 		if p.HasOwnToken() {
+			return true
+		}
+	}
+	return false
+}
+
+// YouTubeChannel is one channel entry under sources.youtube.channels. In YAML
+// it can be written as a plain string ("mine", "@handle", or "UC...") or as a
+// mapping with per-channel OAuth refresh token or API key credentials so
+// multiple Google accounts / Brand Accounts live side by side.
+type YouTubeChannel struct {
+	ID               string `yaml:"id"`
+	RefreshToken     string `yaml:"refresh_token,omitempty"`
+	RefreshTokenPath string `yaml:"refresh_token_path,omitempty"`
+	APIKey           string `yaml:"api_key,omitempty"`
+	APIKeyPath       string `yaml:"api_key_path,omitempty"`
+	TrackRevenue     *bool  `yaml:"track_revenue,omitempty"`
+	TrackReach       *bool  `yaml:"track_reach,omitempty"`
+}
+
+// UnmarshalYAML accepts either a bare scalar channel identifier or a full
+// YouTubeChannel mapping.
+func (c *YouTubeChannel) UnmarshalYAML(value *yaml.Node) error {
+	if value.Kind == yaml.ScalarNode {
+		var s string
+		if err := value.Decode(&s); err != nil {
+			return err
+		}
+		c.ID = strings.TrimSpace(s)
+		return nil
+	}
+	type plain YouTubeChannel
+	var p plain
+	if err := value.Decode(&p); err != nil {
+		return err
+	}
+	*c = YouTubeChannel(p)
+	c.ID = strings.TrimSpace(c.ID)
+	c.RefreshToken = strings.TrimSpace(c.RefreshToken)
+	c.RefreshTokenPath = strings.TrimSpace(c.RefreshTokenPath)
+	c.APIKey = strings.TrimSpace(c.APIKey)
+	c.APIKeyPath = strings.TrimSpace(c.APIKeyPath)
+	return nil
+}
+
+// HasOwnRefreshToken reports whether this channel specifies its own OAuth refresh token.
+func (c YouTubeChannel) HasOwnRefreshToken() bool {
+	return strings.TrimSpace(c.RefreshToken) != "" || strings.TrimSpace(c.RefreshTokenPath) != ""
+}
+
+// HasOwnAPIKey reports whether this channel specifies its own public Data API key.
+func (c YouTubeChannel) HasOwnAPIKey() bool {
+	return strings.TrimSpace(c.APIKey) != "" || strings.TrimSpace(c.APIKeyPath) != ""
+}
+
+// YouTube configures the YouTube Data API v3 + YouTube Analytics API v2
+// source: channel subscribers, daily views, watch hours, YPP eligibility
+// progress (500/1k subs, 3k/4k watch hours in 365d, Shorts views in 90d),
+// recent video performance & breakouts, and optional YPP monetization revenue
+// (estimatedRevenue, AdSense + YouTube Premium, CPM/RPM).
+// See docs/sources/youtube.md.
+type YouTube struct {
+	// ClientID and ClientSecret identify your Google Cloud OAuth 2.0 client
+	// (Desktop app recommended). Required when using OAuth refresh tokens for
+	// Analytics & monetization; unnecessary for public API-key-only channels.
+	ClientID         string `yaml:"client_id"`
+	ClientIDPath     string `yaml:"client_id_path"`
+	ClientSecret     string `yaml:"client_secret"`
+	ClientSecretPath string `yaml:"client_secret_path"`
+	// RefreshToken is the default OAuth 2.0 refresh token for channels that do
+	// not set their own. Generate one per Google/Brand Account with
+	// `loot auth youtube`.
+	RefreshToken     string `yaml:"refresh_token"`
+	RefreshTokenPath string `yaml:"refresh_token_path"`
+	// APIKey is an optional YouTube Data API v3 key for public-only channels
+	// (subscribers, lifetime views, video count, recent uploads — no Analytics
+	// watch hours or revenue).
+	APIKey     string `yaml:"api_key"`
+	APIKeyPath string `yaml:"api_key_path"`
+	// Channels lists the YouTube channels to watch: bare strings ("mine",
+	// "@handle", "UC...") or objects with per-channel refresh_token(_path) /
+	// api_key(_path).
+	Channels []YouTubeChannel `yaml:"channels"`
+	// Currency overrides the reporting currency requested from YouTube
+	// Analytics Monetary API (e.g. "USD", "EUR"). Empty defaults to "USD".
+	Currency string `yaml:"currency"`
+	// TrackPosts controls whether recent uploads are fetched for Top Posts and
+	// breakout video drops. Defaults to true.
+	TrackPosts *bool `yaml:"track_posts"`
+	// TrackRevenue controls whether YouTube Analytics Monetary API is polled
+	// for OAuth channels. Defaults to true (HTTP 403 on non-monetized channels
+	// is handled gracefully).
+	TrackRevenue *bool `yaml:"track_revenue"`
+	// TrackReach controls whether the YouTube Reporting API
+	// (`channel_reach_basic_a1` bulk CSV job) is polled for thumbnail
+	// impressions and CTR on OAuth channels. Defaults to true (HTTP 403 when
+	// the Reporting API is not enabled is handled gracefully).
+	TrackReach *bool `yaml:"track_reach"`
+	// PostWindowDays is how many trailing days of uploaded videos to refresh
+	// each poll. Defaults to 30.
+	PostWindowDays int `yaml:"post_window_days"`
+	// MaxPostsPerPoll caps uploaded videos checked per channel per poll
+	// (1..50, default 25).
+	MaxPostsPerPoll int `yaml:"max_posts_per_poll"`
+	// BreakoutViews sets the views threshold for minting a post_breakout drop.
+	// Zero uses the default (10,000 views).
+	BreakoutViews int `yaml:"breakout_views"`
+	// BackfillDays limits how many days of Analytics history are fetched on
+	// first run (1..365, default 90).
+	BackfillDays int           `yaml:"backfill_days"`
+	PollInterval time.Duration `yaml:"poll_interval"`
+}
+
+// Configured reports whether the YouTube source has at least one channel and
+// either OAuth credentials or a Data API key.
+func (yt YouTube) Configured() bool {
+	if len(yt.Channels) == 0 {
+		return false
+	}
+	hasOAuthClient := (yt.ClientID != "" || yt.ClientIDPath != "") &&
+		(yt.ClientSecret != "" || yt.ClientSecretPath != "")
+	hasDefaultOAuth := hasOAuthClient && (yt.RefreshToken != "" || yt.RefreshTokenPath != "")
+	hasDefaultKey := yt.APIKey != "" || yt.APIKeyPath != ""
+	if hasDefaultOAuth || hasDefaultKey {
+		return true
+	}
+	for _, ch := range yt.Channels {
+		if (hasOAuthClient && ch.HasOwnRefreshToken()) || ch.HasOwnAPIKey() {
 			return true
 		}
 	}
@@ -988,6 +1117,38 @@ func Load(path string, explicit bool) (Config, error) {
 			}
 		}
 	}
+	if p := cfg.Sources.YouTube.ClientIDPath; p != "" {
+		if _, err := os.Stat(p); err != nil {
+			return cfg, fmt.Errorf("sources.youtube.client_id_path %s: %w", p, err)
+		}
+	}
+	if p := cfg.Sources.YouTube.ClientSecretPath; p != "" {
+		if _, err := os.Stat(p); err != nil {
+			return cfg, fmt.Errorf("sources.youtube.client_secret_path %s: %w", p, err)
+		}
+	}
+	if p := cfg.Sources.YouTube.RefreshTokenPath; p != "" {
+		if _, err := os.Stat(p); err != nil {
+			return cfg, fmt.Errorf("sources.youtube.refresh_token_path %s: %w", p, err)
+		}
+	}
+	if p := cfg.Sources.YouTube.APIKeyPath; p != "" {
+		if _, err := os.Stat(p); err != nil {
+			return cfg, fmt.Errorf("sources.youtube.api_key_path %s: %w", p, err)
+		}
+	}
+	for _, ch := range cfg.Sources.YouTube.Channels {
+		if p := ch.RefreshTokenPath; p != "" {
+			if _, err := os.Stat(p); err != nil {
+				return cfg, fmt.Errorf("sources.youtube.channels[%s].refresh_token_path %s: %w", ch.ID, p, err)
+			}
+		}
+		if p := ch.APIKeyPath; p != "" {
+			if _, err := os.Stat(p); err != nil {
+				return cfg, fmt.Errorf("sources.youtube.channels[%s].api_key_path %s: %w", ch.ID, p, err)
+			}
+		}
+	}
 	if p := cfg.Sources.RevenueCat.APIKeyPath; p != "" {
 		if _, err := os.Stat(p); err != nil {
 			return cfg, fmt.Errorf("sources.revenuecat.api_key_path %s: %w", p, err)
@@ -1339,6 +1500,73 @@ func applyEnv(cfg *Config) {
 			cfg.Sources.Facebook.PollInterval = d
 		}
 	}
+	if v := os.Getenv("LOOT_YOUTUBE_CLIENT_ID"); v != "" {
+		cfg.Sources.YouTube.ClientID = v
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_CLIENT_ID_PATH"); v != "" {
+		cfg.Sources.YouTube.ClientIDPath = v
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_CLIENT_SECRET"); v != "" {
+		cfg.Sources.YouTube.ClientSecret = v
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_CLIENT_SECRET_PATH"); v != "" {
+		cfg.Sources.YouTube.ClientSecretPath = v
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_REFRESH_TOKEN"); v != "" {
+		cfg.Sources.YouTube.RefreshToken = v
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_REFRESH_TOKEN_PATH"); v != "" {
+		cfg.Sources.YouTube.RefreshTokenPath = v
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_API_KEY"); v != "" {
+		cfg.Sources.YouTube.APIKey = v
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_API_KEY_PATH"); v != "" {
+		cfg.Sources.YouTube.APIKeyPath = v
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_CHANNELS"); v != "" {
+		cfg.Sources.YouTube.Channels = splitYouTubeChannels(v)
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_CURRENCY"); v != "" {
+		cfg.Sources.YouTube.Currency = v
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_TRACK_POSTS"); v != "" {
+		b := truthy(v)
+		cfg.Sources.YouTube.TrackPosts = &b
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_TRACK_REVENUE"); v != "" {
+		b := truthy(v)
+		cfg.Sources.YouTube.TrackRevenue = &b
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_TRACK_REACH"); v != "" {
+		b := truthy(v)
+		cfg.Sources.YouTube.TrackReach = &b
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_POST_WINDOW_DAYS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.YouTube.PostWindowDays = n
+		}
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_MAX_POSTS_PER_POLL"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.YouTube.MaxPostsPerPoll = n
+		}
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_BREAKOUT_VIEWS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.YouTube.BreakoutViews = n
+		}
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_BACKFILL_DAYS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Sources.YouTube.BackfillDays = n
+		}
+	}
+	if v := os.Getenv("LOOT_YOUTUBE_POLL_INTERVAL"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil {
+			cfg.Sources.YouTube.PollInterval = d
+		}
+	}
 	if v := os.Getenv("LOOT_AUTH_USERNAME"); v != "" {
 		cfg.Auth.Username = v
 	}
@@ -1389,6 +1617,15 @@ func splitSocialTargets(v string) []SocialTarget {
 	out := make([]SocialTarget, 0, len(items))
 	for _, id := range items {
 		out = append(out, SocialTarget{ID: id})
+	}
+	return out
+}
+
+func splitYouTubeChannels(v string) []YouTubeChannel {
+	items := splitList(v)
+	out := make([]YouTubeChannel, 0, len(items))
+	for _, id := range items {
+		out = append(out, YouTubeChannel{ID: id})
 	}
 	return out
 }

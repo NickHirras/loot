@@ -358,6 +358,9 @@ func TestForOnlyEverReturnsSafeShapes(t *testing.T) {
 		ev("googleplay", "install", "com.example.sprocket", ""),
 		ev("appstore", "sales_day", "Sprocket", `{"apple_id":"1234567890"}`),
 		ev("microsoftstore", "sale", "Sprocket", `{"store_id":"9NBLGGH4R315"}`),
+		ev("youtube", "followers_milestone", "@mira_builds", ""),
+		ev("youtube", "social_day", "UC1234567890123456789012", ""),
+		ev("youtube", "post_breakout", "@mira_builds", `{"url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ"}`),
 		ev("loot", "quest_complete", "Sprocket", ""),
 		ev("webhook", "ci_green", "", `{"url":"https://ci.example.com/runs/41"}`),
 	}

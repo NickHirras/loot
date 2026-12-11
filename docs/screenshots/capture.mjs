@@ -109,5 +109,27 @@ await shot('ambient')
 await go('#/quests', 3000)
 await shot('quests')
 
+// -- brand (X, Instagram, Facebook, YouTube overview + YouTube growth & packaging)
+await go('#/brand', 2500)
+const brandRange = page.locator('button.range-btn', { hasText: '30d' })
+if (await brandRange.count()) await brandRange.first().click()
+await sleep(1500)
+await shot('brand')
+
+const ytHeading = page.locator('.yt-section')
+if (await ytHeading.count()) {
+  await page.evaluate(() => {
+    const el = document.querySelector('.yt-section')
+    const header = document.querySelector('header')
+    if (el) {
+      const offset = (header?.getBoundingClientRect().height ?? 110) + 16
+      const y = el.getBoundingClientRect().top + window.scrollY - offset
+      window.scrollTo({ top: Math.max(0, y), behavior: 'instant' })
+    }
+  })
+  await sleep(600)
+  await shot('brand-youtube')
+}
+
 await browser.close()
 console.log('done')

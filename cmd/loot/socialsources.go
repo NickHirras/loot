@@ -8,6 +8,7 @@ import (
 	"github.com/nickhirras/loot/internal/sources/facebook"
 	"github.com/nickhirras/loot/internal/sources/instagram"
 	xsource "github.com/nickhirras/loot/internal/sources/x"
+	"github.com/nickhirras/loot/internal/sources/youtube"
 )
 
 func newX(c config.X, log *slog.Logger) (*xsource.Source, error) {
@@ -105,6 +106,75 @@ func socialTargetIDs(targets []config.SocialTarget) []string {
 	ids := make([]string, 0, len(targets))
 	for _, t := range targets {
 		ids = append(ids, t.ID)
+	}
+	return ids
+}
+
+func newYouTube(c config.YouTube, log *slog.Logger) (*youtube.Source, error) {
+	clientID, err := config.Secret(c.ClientID, c.ClientIDPath)
+	if err != nil {
+		return nil, fmt.Errorf("client_id: %w", err)
+	}
+	clientSecret, err := config.Secret(c.ClientSecret, c.ClientSecretPath)
+	if err != nil {
+		return nil, fmt.Errorf("client_secret: %w", err)
+	}
+	refreshTok, err := config.Secret(c.RefreshToken, c.RefreshTokenPath)
+	if err != nil {
+		return nil, fmt.Errorf("refresh_token: %w", err)
+	}
+	apiKey, err := config.Secret(c.APIKey, c.APIKeyPath)
+	if err != nil {
+		return nil, fmt.Errorf("api_key: %w", err)
+	}
+
+	channels := make([]youtube.ChannelConfig, 0, len(c.Channels))
+	for _, ch := range c.Channels {
+		var perRefresh, perKey string
+		if ch.HasOwnRefreshToken() {
+			perRefresh, err = config.Secret(ch.RefreshToken, ch.RefreshTokenPath)
+			if err != nil {
+				return nil, fmt.Errorf("channel %s refresh_token: %w", ch.ID, err)
+			}
+		}
+		if ch.HasOwnAPIKey() {
+			perKey, err = config.Secret(ch.APIKey, ch.APIKeyPath)
+			if err != nil {
+				return nil, fmt.Errorf("channel %s api_key: %w", ch.ID, err)
+			}
+		}
+		channels = append(channels, youtube.ChannelConfig{
+			ID:           ch.ID,
+			RefreshToken: perRefresh,
+			APIKey:       perKey,
+			TrackRevenue: ch.TrackRevenue,
+			TrackReach:   ch.TrackReach,
+		})
+	}
+
+	return youtube.New(youtube.Options{
+		ClientID:        clientID,
+		ClientSecret:    clientSecret,
+		RefreshToken:    refreshTok,
+		APIKey:          apiKey,
+		Channels:        channels,
+		Currency:        c.Currency,
+		TrackPosts:      c.TrackPosts,
+		TrackRevenue:    c.TrackRevenue,
+		TrackReach:      c.TrackReach,
+		PostWindowDays:  c.PostWindowDays,
+		MaxPostsPerPoll: c.MaxPostsPerPoll,
+		BreakoutViews:   c.BreakoutViews,
+		BackfillDays:    c.BackfillDays,
+		PollInterval:    c.PollInterval,
+		Logger:          log,
+	})
+}
+
+func youtubeChannelIDs(channels []config.YouTubeChannel) []string {
+	ids := make([]string, 0, len(channels))
+	for _, ch := range channels {
+		ids = append(ids, ch.ID)
 	}
 	return ids
 }

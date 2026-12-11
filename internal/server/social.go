@@ -37,5 +37,6 @@ func (s *Server) handleSocial(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, "social", err)
 		return
 	}
+	rep.DisplayCurrency = s.displayCurrency()
 	writeJSON(w, http.StatusOK, rep)
 }

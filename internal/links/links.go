@@ -41,6 +41,7 @@ const (
 	sourceX          = "x"
 	sourceInstagram  = "instagram"
 	sourceFacebook   = "facebook"
+	sourceYouTube    = "youtube"
 	sourceLoot       = "loot"
 )
 
@@ -97,6 +98,10 @@ func For(ev core.Event) string {
 	case sourceFacebook:
 		if handle := facebookHandle(ev.App); handle != "" {
 			return "https://www.facebook.com/" + url.PathEscape(handle)
+		}
+	case sourceYouTube:
+		if u := youtubeLink(ev); u != "" {
+			return u
 		}
 	case sourceLoot:
 		return lootLink(ev.Kind)
@@ -172,6 +177,26 @@ func facebookHandle(raw string) string {
 		return ""
 	}
 	return h
+}
+
+var (
+	youtubeChannelIDRE = regexp.MustCompile(`^UC[A-Za-z0-9_-]{22}$`)
+	youtubeHandleRE    = regexp.MustCompile(`^[A-Za-z0-9._-]{3,30}$`)
+)
+
+func youtubeLink(ev core.Event) string {
+	app := strings.TrimSpace(ev.App)
+	if youtubeChannelIDRE.MatchString(app) {
+		return "https://www.youtube.com/channel/" + url.PathEscape(app)
+	}
+	h := strings.TrimPrefix(app, "@")
+	if youtubeHandleRE.MatchString(h) && !isDots(h) && !strings.HasPrefix(h, ".") && !strings.HasSuffix(h, ".") {
+		return "https://www.youtube.com/@" + url.PathEscape(h)
+	}
+	if cid := payloadString(ev.Payload, "account_id"); youtubeChannelIDRE.MatchString(cid) {
+		return "https://www.youtube.com/channel/" + url.PathEscape(cid)
+	}
+	return ""
 }
 
 // HTTPURL returns raw as an absolute http(s) URL, or "" if it is not one. It
