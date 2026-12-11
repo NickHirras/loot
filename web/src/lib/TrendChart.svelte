@@ -12,11 +12,14 @@
     trend,
     title,
     code = 'USD',
+    accentColor,
     onDrillSeries,
   }: {
     trend: HearthTrend
     title: string
     code?: string
+    /** Optional override for the single-series accent color (e.g. an isolated platform). */
+    accentColor?: string
     /** Optional callback when a user clicks a legend item in a stacked chart. */
     onDrillSeries?: (key: string) => void
   } = $props()
@@ -88,6 +91,7 @@
 
   /** Primary accent hue for single-series charts. */
   const primaryColor = $derived.by(() => {
+    if (accentColor) return accentColor
     if (trend.unit === 'xp') return 'var(--legendary)'
     if (trend.unit === 'money') return 'var(--uncommon)'
     return 'var(--accent)'

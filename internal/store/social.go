@@ -169,6 +169,8 @@ func (s *Store) Social(ctx context.Context, from, to string) (core.SocialReport,
 	hasFollowersOnDay := make([]bool, n)
 	dayFollowers := make([]int, n)
 	dayFollowing := make([]int, n)
+	dayFollowersBySource := make([]map[string]int, n)
+	dayNetFollowersBySource := make([]map[string]int, n)
 
 	for _, k := range keys {
 		snaps := byAcct[k]
@@ -219,6 +221,12 @@ func (s *Store) Social(ctx context.Context, from, to string) (core.SocialReport,
 						rep.Totals.Impressions += snap.p.DayViews
 						if di, ok := index[snap.day]; ok {
 							rep.Days[di].Impressions += snap.p.DayViews
+							if snap.p.DayViews != 0 {
+								if rep.Days[di].ImpressionsBySource == nil {
+									rep.Days[di].ImpressionsBySource = make(map[string]int)
+								}
+								rep.Days[di].ImpressionsBySource[k.source] += snap.p.DayViews
+							}
 						}
 					}
 				}
@@ -232,6 +240,10 @@ func (s *Store) Social(ctx context.Context, from, to string) (core.SocialReport,
 						rep.Totals.WatchHours += snap.p.DayWatchHours
 						if di, ok := index[snap.day]; ok {
 							rep.Days[di].WatchHours += snap.p.DayWatchHours
+							if rep.Days[di].WatchHoursBySource == nil {
+								rep.Days[di].WatchHoursBySource = make(map[string]float64)
+							}
+							rep.Days[di].WatchHoursBySource[k.source] += snap.p.DayWatchHours
 						}
 					}
 				}
@@ -339,8 +351,19 @@ func (s *Store) Social(ctx context.Context, from, to string) (core.SocialReport,
 					hasFollowersOnDay[di] = true
 					dayFollowers[di] += cur.p.Followers
 					dayFollowing[di] += cur.p.Following
+					if dayFollowersBySource[di] == nil {
+						dayFollowersBySource[di] = make(map[string]int)
+					}
+					dayFollowersBySource[di][k.source] += cur.p.Followers
 					if updatedToday && prevSnap != nil {
-						rep.Days[di].NetFollowers += cur.p.Followers - prevSnap.p.Followers
+						netDelta := cur.p.Followers - prevSnap.p.Followers
+						rep.Days[di].NetFollowers += netDelta
+						if netDelta != 0 {
+							if dayNetFollowersBySource[di] == nil {
+								dayNetFollowersBySource[di] = make(map[string]int)
+							}
+							dayNetFollowersBySource[di][k.source] += netDelta
+						}
 						if !acctHasPosts[k] && cur.p.Posts > prevSnap.p.Posts {
 							delta := cur.p.Posts - prevSnap.p.Posts
 							rep.Days[di].Posts += delta
@@ -365,6 +388,17 @@ func (s *Store) Social(ctx context.Context, from, to string) (core.SocialReport,
 			fg := dayFollowing[di]
 			rep.Days[di].Followers = &f
 			rep.Days[di].Following = &fg
+			rep.Days[di].FollowersBySource = dayFollowersBySource[di]
+		}
+		if len(dayNetFollowersBySource[di]) > 0 {
+			for src, v := range dayNetFollowersBySource[di] {
+				if v == 0 {
+					delete(dayNetFollowersBySource[di], src)
+				}
+			}
+			if len(dayNetFollowersBySource[di]) > 0 {
+				rep.Days[di].NetFollowersBySource = dayNetFollowersBySource[di]
+			}
 		}
 	}
 
@@ -403,6 +437,12 @@ func (s *Store) Social(ctx context.Context, from, to string) (core.SocialReport,
 			d.Posts++
 			if usePostViews {
 				d.Impressions += p.Impressions
+				if p.Impressions != 0 {
+					if d.ImpressionsBySource == nil {
+						d.ImpressionsBySource = make(map[string]int)
+					}
+					d.ImpressionsBySource[row.source] += p.Impressions
+				}
 			}
 			d.Likes += p.Likes
 			d.Replies += p.Replies
@@ -543,6 +583,12 @@ func (s *Store) Social(ctx context.Context, from, to string) (core.SocialReport,
 		}
 		if di, ok := index[row.day]; ok {
 			rep.Days[di].RevenueBase += amt
+			if amt != 0 {
+				if rep.Days[di].RevenueBaseBySource == nil {
+					rep.Days[di].RevenueBaseBySource = make(map[string]float64)
+				}
+				rep.Days[di].RevenueBaseBySource[row.source] += amt
+			}
 		}
 		rep.Totals.RevenueBase += amt
 		if r.Views > 0 {
@@ -556,7 +602,29 @@ func (s *Store) Social(ctx context.Context, from, to string) (core.SocialReport,
 			rep.Days[i].EngagementRate = float64(rep.Days[i].Engagements) / float64(rep.Days[i].Impressions)
 		}
 		rep.Days[i].WatchHours = round2(rep.Days[i].WatchHours)
+		for src, v := range rep.Days[i].WatchHoursBySource {
+			rv := round2(v)
+			if rv == 0 {
+				delete(rep.Days[i].WatchHoursBySource, src)
+			} else {
+				rep.Days[i].WatchHoursBySource[src] = rv
+			}
+		}
+		if len(rep.Days[i].WatchHoursBySource) == 0 {
+			rep.Days[i].WatchHoursBySource = nil
+		}
 		rep.Days[i].RevenueBase = round2(rep.Days[i].RevenueBase)
+		for src, v := range rep.Days[i].RevenueBaseBySource {
+			rv := round2(v)
+			if rv == 0 {
+				delete(rep.Days[i].RevenueBaseBySource, src)
+			} else {
+				rep.Days[i].RevenueBaseBySource[src] = rv
+			}
+		}
+		if len(rep.Days[i].RevenueBaseBySource) == 0 {
+			rep.Days[i].RevenueBaseBySource = nil
+		}
 		if dayReachImpr[i] > 0 {
 			rep.Days[i].ThumbnailImpressions = dayReachImpr[i]
 			rep.Days[i].ThumbnailCTR = math.Round((dayReachClicks[i]/float64(dayReachImpr[i]))*10000) / 10000

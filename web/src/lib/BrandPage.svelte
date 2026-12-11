@@ -4,8 +4,10 @@
   import { loot } from './state.svelte'
   import StatTile from './StatTile.svelte'
   import TrendChart from './TrendChart.svelte'
+  import { sourceName } from './labels'
   import { currentLocale } from './locale'
-  import type { HearthTrend, SocialGoal, TrendPoint } from './types'
+  import { seriesColor } from './palette'
+  import type { HearthTrend, SocialDayPoint, SocialGoal, TrendPoint } from './types'
   import { BRAND_RANGES, dayLabel, delta, integer, integerCompact, money, percent } from './types'
   import { m } from '../paraglide/messages'
 
@@ -13,6 +15,7 @@
 
   type ChartMode = 'followers' | 'impressions' | 'watch_hours' | 'revenue'
   let chartMode = $state<ChartMode>('followers')
+  let isolatedSource = $state<string | null>(null)
 
   const report = $derived(brand.report)
   const totals = $derived(report?.totals)
@@ -116,17 +119,168 @@
     }
   }
 
+  function round2(v: number): number {
+    return Math.round(v * 100) / 100
+  }
+
+  /** Ordered platform sources contributing to the active chart mode (largest first). */
+  const modeSources = $derived.by((): string[] => {
+    if (days.length === 0) return []
+    const mode = activeChartMode
+    const rank = new Map<string, number>()
+
+    if (mode === 'followers') {
+      for (const d of days) {
+        const bySrc = d.followers_by_source
+        if (!bySrc) continue
+        for (const [src, val] of Object.entries(bySrc)) {
+          rank.set(src, val)
+        }
+      }
+    } else {
+      const seen = new Set<string>()
+      for (const d of days) {
+        const bySrc =
+          mode === 'impressions'
+            ? d.impressions_by_source
+            : mode === 'watch_hours'
+              ? d.watch_hours_by_source
+              : d.revenue_base_by_source
+        if (!bySrc) continue
+        for (const [src, val] of Object.entries(bySrc)) {
+          if (val === 0) continue
+          seen.add(src)
+          rank.set(src, (rank.get(src) ?? 0) + val)
+        }
+      }
+      for (const src of rank.keys()) {
+        if (!seen.has(src)) rank.delete(src)
+      }
+    }
+
+    return [...rank.entries()]
+      .sort((a, b) => (b[1] !== a[1] ? b[1] - a[1] : a[0].localeCompare(b[0])))
+      .map(([src]) => src)
+  })
+
+  /** Active isolated platform when multiple platforms contribute to this chart mode. */
+  const activeIsolatedSource = $derived(
+    isolatedSource && modeSources.length > 1 && modeSources.includes(isolatedSource) ? isolatedSource : null,
+  )
+
+  function buildCumulativeTrend(
+    daysList: SocialDayPoint[],
+    from: string,
+    to: string,
+    opts: {
+      metric: 'population' | 'revenue'
+      unit: 'count' | 'money'
+      displayCurrency?: string
+      round: (v: number) => number
+      getTotal: (d: SocialDayPoint) => number
+      getBySource: (d: SocialDayPoint) => Record<string, number> | undefined
+    },
+    sources: string[],
+    isolated: string | null,
+  ): HearthTrend {
+    const stacked = !isolated && sources.length > 1
+    let running = 0
+    let peak = 0
+    let peakDay = ''
+    const runningBySource: Record<string, number> = {}
+
+    const points: TrendPoint[] = daysList.map((d) => {
+      if (isolated) {
+        const daily = opts.round(opts.getBySource(d)?.[isolated] ?? 0)
+        running = opts.round(running + daily)
+        if (daily >= peak) {
+          peak = daily
+          peakDay = d.day
+        }
+        return { day: d.day, value: running, daily }
+      }
+
+      if (stacked) {
+        const srcMap = opts.getBySource(d)
+        let dailySum = 0
+        let totalRunning = 0
+        const bySeries: Record<string, number> = {}
+        for (const src of sources) {
+          const dv = srcMap?.[src] ?? 0
+          dailySum += dv
+          runningBySource[src] = opts.round((runningBySource[src] ?? 0) + dv)
+          bySeries[src] = runningBySource[src]
+          totalRunning += runningBySource[src]
+        }
+        const daily = opts.round(dailySum)
+        running = opts.round(totalRunning)
+        if (daily >= peak) {
+          peak = daily
+          peakDay = d.day
+        }
+        return { day: d.day, value: running, daily, by_series: bySeries }
+      }
+
+      const daily = opts.round(opts.getTotal(d))
+      running = opts.round(running + daily)
+      if (daily >= peak) {
+        peak = daily
+        peakDay = d.day
+      }
+      return { day: d.day, value: running, daily }
+    })
+
+    return {
+      metric: opts.metric,
+      range: '30d',
+      from,
+      to,
+      days: daysList.length,
+      kind: 'cumulative',
+      unit: opts.unit,
+      display_currency: opts.displayCurrency,
+      current: running,
+      start: 0,
+      change: running,
+      peak,
+      peak_day: peakDay,
+      series_names: stacked ? sources : undefined,
+      points,
+    }
+  }
+
   /** Converts the daily social series into TrendChart's HearthTrend shape. */
   const chartTrend = $derived.by((): HearthTrend | null => {
     if (!report || days.length === 0) return null
     const mode = activeChartMode
+    const sources = modeSources
+    const isolated = activeIsolatedSource
 
     if (mode === 'followers') {
+      const stacked = !isolated && sources.length > 1
       let peak = 0
       let peakDay = ''
       let firstVal: number | null = null
       let lastVal = 0
+      let isolatedNetTotal = 0
+
       const points: TrendPoint[] = days.map((d) => {
+        if (isolated) {
+          const bySrc = d.followers_by_source
+          const val = bySrc && isolated in bySrc ? bySrc[isolated] : null
+          const daily = d.net_followers_by_source?.[isolated] ?? 0
+          isolatedNetTotal += daily
+          if (val !== null) {
+            if (firstVal === null) firstVal = val
+            lastVal = val
+            if (val >= peak) {
+              peak = val
+              peakDay = d.day
+            }
+          }
+          return { day: d.day, value: val, daily }
+        }
+
         if (d.followers !== null) {
           if (firstVal === null) firstVal = d.followers
           lastVal = d.followers
@@ -135,8 +289,10 @@
             peakDay = d.day
           }
         }
-        return { day: d.day, value: d.followers, daily: d.net_followers }
+        const bySeries = stacked && d.followers_by_source ? { ...d.followers_by_source } : undefined
+        return { day: d.day, value: d.followers, daily: d.net_followers, by_series: bySeries }
       })
+
       return {
         metric: 'population',
         range: '30d',
@@ -147,98 +303,63 @@
         unit: 'count',
         current: lastVal,
         start: firstVal ?? 0,
-        change: report.totals.net_followers,
+        change: isolated ? isolatedNetTotal : report.totals.net_followers,
         peak,
         peak_day: peakDay,
+        series_names: stacked ? sources : undefined,
         points,
       }
     }
 
     if (mode === 'watch_hours') {
-      let running = 0
-      let peak = 0
-      let peakDay = ''
-      const points: TrendPoint[] = days.map((d) => {
-        running = Math.round((running + d.watch_hours) * 100) / 100
-        if (d.watch_hours >= peak) {
-          peak = d.watch_hours
-          peakDay = d.day
-        }
-        return { day: d.day, value: running, daily: d.watch_hours }
-      })
-      return {
-        metric: 'population',
-        range: '30d',
-        from: report.from,
-        to: report.to,
-        days: days.length,
-        kind: 'cumulative',
-        unit: 'count',
-        current: running,
-        start: 0,
-        change: running,
-        peak,
-        peak_day: peakDay,
-        points,
-      }
+      return buildCumulativeTrend(
+        days,
+        report.from,
+        report.to,
+        {
+          metric: 'population',
+          unit: 'count',
+          round: round2,
+          getTotal: (d) => d.watch_hours,
+          getBySource: (d) => d.watch_hours_by_source,
+        },
+        sources,
+        isolated,
+      )
     }
 
     if (mode === 'revenue') {
-      let running = 0
-      let peak = 0
-      let peakDay = ''
-      const points: TrendPoint[] = days.map((d) => {
-        running = Math.round((running + d.revenue_base) * 100) / 100
-        if (d.revenue_base >= peak) {
-          peak = d.revenue_base
-          peakDay = d.day
-        }
-        return { day: d.day, value: running, daily: d.revenue_base }
-      })
-      return {
-        metric: 'revenue',
-        range: '30d',
-        from: report.from,
-        to: report.to,
-        days: days.length,
-        kind: 'cumulative',
-        unit: 'money',
-        display_currency: displayCurrency,
-        current: running,
-        start: 0,
-        change: running,
-        peak,
-        peak_day: peakDay,
-        points,
-      }
+      return buildCumulativeTrend(
+        days,
+        report.from,
+        report.to,
+        {
+          metric: 'revenue',
+          unit: 'money',
+          displayCurrency,
+          round: round2,
+          getTotal: (d) => d.revenue_base,
+          getBySource: (d) => d.revenue_base_by_source,
+        },
+        sources,
+        isolated,
+      )
     }
 
-    let running = 0
-    let peak = 0
-    let peakDay = ''
-    const points: TrendPoint[] = days.map((d) => {
-      running += d.impressions
-      if (d.impressions >= peak) {
-        peak = d.impressions
-        peakDay = d.day
-      }
-      return { day: d.day, value: running, daily: d.impressions }
-    })
-    return {
-      metric: 'population',
-      range: '30d',
-      from: report.from,
-      to: report.to,
-      days: days.length,
-      kind: 'cumulative',
-      unit: 'count',
-      current: running,
-      start: 0,
-      change: running,
-      peak,
-      peak_day: peakDay,
-      points,
-    }
+    return buildCumulativeTrend(
+      days,
+      report.from,
+      report.to,
+      {
+        metric: 'population',
+        unit: 'count',
+        round: (v) => v,
+        getTotal: (d) => d.impressions,
+        getBySource: (d) => d.impressions_by_source,
+      },
+      sources,
+      isolated,
+    )
   })
 </script>
 
@@ -379,17 +500,42 @@
           </div>
           <span class="mono chart-meta">
             {#if activeChartMode === 'followers'}
-              {signedInt(totals.net_followers)}
+              {signedInt(chartTrend.change)}
             {:else if activeChartMode === 'watch_hours'}
-              {ratioText(totals.watch_hours)} hrs
+              {ratioText(chartTrend.change)} hrs
             {:else if activeChartMode === 'revenue'}
-              {money(totals.revenue_base, displayCurrency)}
+              {money(chartTrend.change, displayCurrency)}
             {:else}
-              {integer(totals.impressions)}
+              {integer(chartTrend.change)}
             {/if}
           </span>
         </div>
-        <TrendChart trend={chartTrend} title={chartTitle(activeChartMode)} />
+        {#if activeIsolatedSource}
+          <div class="legend-filter" role="group" aria-label={m.brand_chart_all_platforms()}>
+            <button type="button" class="legend-back" onclick={() => (isolatedSource = null)}>
+              ← {m.brand_chart_all_platforms()}
+            </button>
+            {#each modeSources as src (src)}
+              <button
+                type="button"
+                class="legend-chip"
+                class:active={activeIsolatedSource === src}
+                aria-pressed={activeIsolatedSource === src}
+                onclick={() => (isolatedSource = activeIsolatedSource === src ? null : src)}
+              >
+                <span class="swatch" style="background: {seriesColor(src)}"></span>
+                <span>{sourceName(src)}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+        <TrendChart
+          trend={chartTrend}
+          title={activeIsolatedSource ? `${chartTitle(activeChartMode)} · ${sourceName(activeIsolatedSource)}` : chartTitle(activeChartMode)}
+          code={displayCurrency}
+          accentColor={activeIsolatedSource ? seriesColor(activeIsolatedSource) : undefined}
+          onDrillSeries={(src) => (isolatedSource = src)}
+        />
       </div>
     {/if}
 
@@ -825,6 +971,61 @@
   .chart-meta {
     font-size: 0.8rem;
     color: var(--text-dim);
+  }
+
+  .legend-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.45rem;
+    margin: 0 0 0.5rem;
+    font-size: 0.72rem;
+  }
+
+  .legend-back,
+  .legend-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.14rem 0.48rem;
+    border: 1px solid var(--border-soft);
+    border-radius: 999px;
+    background: transparent;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+  }
+
+  .legend-back:hover {
+    color: var(--accent);
+    border-color: color-mix(in oklab, var(--accent) 35%, transparent);
+    background: color-mix(in oklab, var(--accent) 8%, transparent);
+  }
+
+  .legend-chip {
+    border-color: transparent;
+    opacity: 0.55;
+  }
+
+  .legend-chip:hover {
+    opacity: 1;
+    color: var(--text);
+    background: var(--panel-2);
+    border-color: var(--border);
+  }
+
+  .legend-chip.active {
+    opacity: 1;
+    color: var(--text);
+    font-weight: 600;
+    background: var(--panel-2);
+    border-color: var(--border);
+  }
+
+  .swatch {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    flex: 0 0 9px;
   }
 
   .split {

@@ -1360,10 +1360,13 @@ export interface SocialAccount {
 export interface SocialDayPoint {
   day: string
   followers: number | null
+  followers_by_source?: Record<string, number>
   net_followers: number
+  net_followers_by_source?: Record<string, number>
   following: number | null
   posts: number
   impressions: number
+  impressions_by_source?: Record<string, number>
   engagements: number
   bookmarks: number
   likes: number
@@ -1371,7 +1374,9 @@ export interface SocialDayPoint {
   reposts: number
   engagement_rate: number
   watch_hours: number
+  watch_hours_by_source?: Record<string, number>
   revenue_base: number
+  revenue_base_by_source?: Record<string, number>
   thumbnail_impressions?: number
   thumbnail_ctr?: number
 }

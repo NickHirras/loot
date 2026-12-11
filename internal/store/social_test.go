@@ -654,3 +654,260 @@ func TestSocialYouTubeCreatorGrowthAndReach(t *testing.T) {
 		t.Fatalf("unexpected video row: %+v", v)
 	}
 }
+
+func TestSocialDailyBySourceBreakdown(t *testing.T) {
+	ctx := context.Background()
+	st := openSocialTestStore(t)
+
+	insert := func(ev core.Event) {
+		t.Helper()
+		if _, err := st.InsertEvent(ctx, ev); err != nil {
+			t.Fatalf("insert %s: %v", ev.DedupeKey, err)
+		}
+	}
+
+	day1 := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	day2 := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	day3 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+
+	// YouTube pre-window baseline on Dec 7, plus Dec 8 & Dec 10 snapshots (Dec 9 carried forward).
+	insert(core.Event{
+		ID:         core.NewIDAt(day1.Add(-24 * time.Hour)),
+		Source:     "youtube",
+		Kind:       core.KindSocialProfile,
+		App:        "@chan",
+		Product:    "Brand",
+		OccurredAt: day1.Add(-24 * time.Hour),
+		ObservedAt: day1.Add(-24 * time.Hour),
+		Day:        "2026-12-07",
+		Quantity:   1000,
+		Silent:     true,
+		DedupeKey:  "youtube:social_profile:@chan:2026-12-07:a",
+		Payload: mustJSON(t, core.SocialProfile{
+			Account:   "@chan",
+			Followers: 1000,
+		}),
+	})
+	insert(core.Event{
+		ID:         core.NewIDAt(day1),
+		Source:     "youtube",
+		Kind:       core.KindSocialProfile,
+		App:        "@chan",
+		Product:    "Brand",
+		OccurredAt: day1,
+		ObservedAt: day1,
+		Day:        "2026-12-08",
+		Quantity:   1050,
+		Silent:     true,
+		DedupeKey:  "youtube:social_profile:@chan:2026-12-08:a",
+		Payload: mustJSON(t, core.SocialProfile{
+			Account:       "@chan",
+			Followers:     1050,
+			DayViews:      3000,
+			DayWatchHours: 42.5,
+		}),
+	})
+	insert(core.Event{
+		ID:         core.NewIDAt(day3),
+		Source:     "youtube",
+		Kind:       core.KindSocialProfile,
+		App:        "@chan",
+		Product:    "Brand",
+		OccurredAt: day3,
+		ObservedAt: day3,
+		Day:        "2026-12-10",
+		Quantity:   1120,
+		Silent:     true,
+		DedupeKey:  "youtube:social_profile:@chan:2026-12-10:a",
+		Payload: mustJSON(t, core.SocialProfile{
+			Account:       "@chan",
+			Followers:     1120,
+			DayViews:      4500,
+			DayWatchHours: 60.25,
+		}),
+	})
+
+	// X has snapshots on Dec 8 and Dec 9, plus a post on Dec 8.
+	insert(core.Event{
+		ID:         core.NewIDAt(day1),
+		Source:     "x",
+		Kind:       core.KindSocialProfile,
+		App:        "@handle",
+		Product:    "Brand",
+		OccurredAt: day1,
+		ObservedAt: day1,
+		Day:        "2026-12-08",
+		Quantity:   500,
+		Silent:     true,
+		DedupeKey:  "x:social_profile:@handle:2026-12-08:a",
+		Payload: mustJSON(t, core.SocialProfile{
+			Account:   "@handle",
+			Followers: 500,
+		}),
+	})
+	insert(core.Event{
+		ID:         core.NewIDAt(day2),
+		Source:     "x",
+		Kind:       core.KindSocialProfile,
+		App:        "@handle",
+		Product:    "Brand",
+		OccurredAt: day2,
+		ObservedAt: day2,
+		Day:        "2026-12-09",
+		Quantity:   490,
+		Silent:     true,
+		DedupeKey:  "x:social_profile:@handle:2026-12-09:a",
+		Payload: mustJSON(t, core.SocialProfile{
+			Account:   "@handle",
+			Followers: 490,
+		}),
+	})
+	insert(core.Event{
+		ID:         core.NewIDAt(day1),
+		Source:     "x",
+		Kind:       core.KindSocialPost,
+		App:        "@handle",
+		Product:    "Brand",
+		OccurredAt: day1,
+		ObservedAt: day1,
+		Day:        "2026-12-08",
+		Quantity:   1200,
+		Silent:     true,
+		DedupeKey:  "x:social_post:p1:2026-12-08:a",
+		Payload: mustJSON(t, core.SocialPost{
+			PostID:      "p1",
+			Account:     "@handle",
+			PublishedAt: day1,
+			Impressions: 1200,
+		}),
+	})
+
+	// Instagram starts mid-window on Dec 9 with two accounts (must aggregate under "instagram").
+	insert(core.Event{
+		ID:         core.NewIDAt(day2),
+		Source:     "instagram",
+		Kind:       core.KindSocialProfile,
+		App:        "@ig1",
+		Product:    "Brand",
+		OccurredAt: day2,
+		ObservedAt: day2,
+		Day:        "2026-12-09",
+		Quantity:   200,
+		Silent:     true,
+		DedupeKey:  "instagram:social_profile:@ig1:2026-12-09:a",
+		Payload: mustJSON(t, core.SocialProfile{
+			Account:   "@ig1",
+			Followers: 200,
+		}),
+	})
+	insert(core.Event{
+		ID:         core.NewIDAt(day2),
+		Source:     "instagram",
+		Kind:       core.KindSocialProfile,
+		App:        "@ig2",
+		Product:    "Brand",
+		OccurredAt: day2,
+		ObservedAt: day2,
+		Day:        "2026-12-09",
+		Quantity:   150,
+		Silent:     true,
+		DedupeKey:  "instagram:social_profile:@ig2:2026-12-09:a",
+		Payload: mustJSON(t, core.SocialProfile{
+			Account:   "@ig2",
+			Followers: 150,
+		}),
+	})
+
+	// Ad revenue from two sources on Dec 10.
+	insert(core.Event{
+		ID:         core.NewIDAt(day3),
+		Source:     "youtube",
+		Kind:       core.KindAdRevenue,
+		App:        "@chan",
+		Product:    "Brand",
+		OccurredAt: day3,
+		ObservedAt: day3,
+		Day:        "2026-12-10",
+		AmountBase: 18.4,
+		IsLedger:   true,
+		Silent:     true,
+		DedupeKey:  "youtube:ad_revenue:@chan:2026-12-10:a",
+		Payload: mustJSON(t, core.SocialRevenue{
+			Account:          "@chan",
+			Currency:         "USD",
+			EstimatedRevenue: 18.4,
+		}),
+	})
+	insert(core.Event{
+		ID:         core.NewIDAt(day3),
+		Source:     "x",
+		Kind:       core.KindAdRevenue,
+		App:        "@handle",
+		Product:    "Brand",
+		OccurredAt: day3,
+		ObservedAt: day3,
+		Day:        "2026-12-10",
+		AmountBase: 6.25,
+		IsLedger:   true,
+		Silent:     true,
+		DedupeKey:  "x:ad_revenue:@handle:2026-12-10:a",
+		Payload: mustJSON(t, core.SocialRevenue{
+			Account:          "@handle",
+			Currency:         "USD",
+			EstimatedRevenue: 6.25,
+		}),
+	})
+
+	rep, err := st.Scoped("Brand").Social(ctx, "2026-12-08", "2026-12-10")
+	if err != nil {
+		t.Fatalf("social: %v", err)
+	}
+	if len(rep.Days) != 3 {
+		t.Fatalf("expected 3 days, got %d", len(rep.Days))
+	}
+
+	// Day 1 (Dec 8): youtube=1050 (+50 vs Dec 7), x=500 (first snapshot, no delta), instagram absent.
+	d0 := rep.Days[0]
+	if d0.Followers == nil || *d0.Followers != 1550 {
+		t.Fatalf("day0 followers = %v, want 1550", d0.Followers)
+	}
+	if d0.FollowersBySource["youtube"] != 1050 || d0.FollowersBySource["x"] != 500 {
+		t.Fatalf("day0 followers_by_source = %+v", d0.FollowersBySource)
+	}
+	if _, ok := d0.FollowersBySource["instagram"]; ok {
+		t.Fatalf("day0 should not have instagram followers yet: %+v", d0.FollowersBySource)
+	}
+	if d0.NetFollowers != 50 || d0.NetFollowersBySource["youtube"] != 50 || len(d0.NetFollowersBySource) != 1 {
+		t.Fatalf("day0 net_followers = %d, by_source = %+v", d0.NetFollowers, d0.NetFollowersBySource)
+	}
+	if d0.Impressions != 4200 || d0.ImpressionsBySource["youtube"] != 3000 || d0.ImpressionsBySource["x"] != 1200 {
+		t.Fatalf("day0 impressions = %d, by_source = %+v", d0.Impressions, d0.ImpressionsBySource)
+	}
+	if d0.WatchHours != 42.5 || d0.WatchHoursBySource["youtube"] != 42.5 {
+		t.Fatalf("day0 watch_hours = %v, by_source = %+v", d0.WatchHours, d0.WatchHoursBySource)
+	}
+
+	// Day 2 (Dec 9): youtube carried forward (1050), x=490 (-10), instagram=350 (200+150, no delta).
+	d1 := rep.Days[1]
+	if d1.Followers == nil || *d1.Followers != 1890 {
+		t.Fatalf("day1 followers = %v, want 1890", d1.Followers)
+	}
+	if d1.FollowersBySource["youtube"] != 1050 || d1.FollowersBySource["x"] != 490 || d1.FollowersBySource["instagram"] != 350 {
+		t.Fatalf("day1 followers_by_source = %+v", d1.FollowersBySource)
+	}
+	if d1.NetFollowers != -10 || d1.NetFollowersBySource["x"] != -10 || len(d1.NetFollowersBySource) != 1 {
+		t.Fatalf("day1 net_followers = %d, by_source = %+v", d1.NetFollowers, d1.NetFollowersBySource)
+	}
+
+	// Day 3 (Dec 10): youtube=1120 (+70), x carried forward (490), instagram carried forward (350), revenue split.
+	d2 := rep.Days[2]
+	if d2.Followers == nil || *d2.Followers != 1960 {
+		t.Fatalf("day2 followers = %v, want 1960", d2.Followers)
+	}
+	if d2.NetFollowers != 70 || d2.NetFollowersBySource["youtube"] != 70 {
+		t.Fatalf("day2 net_followers = %d, by_source = %+v", d2.NetFollowers, d2.NetFollowersBySource)
+	}
+	if d2.RevenueBase != 24.65 || d2.RevenueBaseBySource["youtube"] != 18.4 || d2.RevenueBaseBySource["x"] != 6.25 {
+		t.Fatalf("day2 revenue = %v, by_source = %+v", d2.RevenueBase, d2.RevenueBaseBySource)
+	}
+}

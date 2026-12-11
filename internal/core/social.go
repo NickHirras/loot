@@ -357,22 +357,27 @@ type SocialAccount struct {
 
 // SocialDayPoint is one calendar day in the Brand trend series.
 type SocialDayPoint struct {
-	Day                  string  `json:"day"`
-	Followers            *int    `json:"followers"`
-	NetFollowers         int     `json:"net_followers"`
-	Following            *int    `json:"following"`
-	Posts                int     `json:"posts"`
-	Impressions          int     `json:"impressions"`
-	Engagements          int     `json:"engagements"`
-	Bookmarks            int     `json:"bookmarks"`
-	Likes                int     `json:"likes"`
-	Replies              int     `json:"replies"`
-	Reposts              int     `json:"reposts"`
-	EngagementRate       float64 `json:"engagement_rate"`
-	WatchHours           float64 `json:"watch_hours"`
-	RevenueBase          float64 `json:"revenue_base"`
-	ThumbnailImpressions int     `json:"thumbnail_impressions,omitempty"`
-	ThumbnailCTR         float64 `json:"thumbnail_ctr,omitempty"`
+	Day                  string             `json:"day"`
+	Followers            *int               `json:"followers"`
+	FollowersBySource    map[string]int     `json:"followers_by_source,omitempty"`
+	NetFollowers         int                `json:"net_followers"`
+	NetFollowersBySource map[string]int     `json:"net_followers_by_source,omitempty"`
+	Following            *int               `json:"following"`
+	Posts                int                `json:"posts"`
+	Impressions          int                `json:"impressions"`
+	ImpressionsBySource  map[string]int     `json:"impressions_by_source,omitempty"`
+	Engagements          int                `json:"engagements"`
+	Bookmarks            int                `json:"bookmarks"`
+	Likes                int                `json:"likes"`
+	Replies              int                `json:"replies"`
+	Reposts              int                `json:"reposts"`
+	EngagementRate       float64            `json:"engagement_rate"`
+	WatchHours           float64            `json:"watch_hours"`
+	WatchHoursBySource   map[string]float64 `json:"watch_hours_by_source,omitempty"`
+	RevenueBase          float64            `json:"revenue_base"`
+	RevenueBaseBySource  map[string]float64 `json:"revenue_base_by_source,omitempty"`
+	ThumbnailImpressions int                `json:"thumbnail_impressions,omitempty"`
+	ThumbnailCTR         float64            `json:"thumbnail_ctr,omitempty"`
 }
 
 // SocialPostRow is one post shown in the top/recent posts list.
