@@ -1,4 +1,7 @@
 <script lang="ts">
+  import FounderPage from './lib/FounderPage.svelte'
+  import AskPage from './lib/AskPage.svelte'
+  import RadarPage from './lib/RadarPage.svelte'
   import ChestOverlay from './lib/ChestOverlay.svelte'
   import BrandPage from './lib/BrandPage.svelte'
   import CodexPage from './lib/CodexPage.svelte'
@@ -42,7 +45,7 @@
 
   // Browsers will not start an AudioContext without a gesture, so the banner
   // stays until the user clicks (or explicitly mutes).
-  const needsUnlock = $derived(!loot.audioReady && !loot.muted)
+  const needsUnlock = $derived((router.tab === 'feed' || router.tab === 'hearth') && !loot.audioReady && !loot.muted)
 
   // Ambient mode is the Hearth alone on the screen: no header, no footer, no
   // dev panel — nothing that would spoil a globe left running on a spare
@@ -57,7 +60,7 @@
 
 <svelte:window
   onkeydown={(e) => {
-    if (e.key === 'm' && !e.metaKey && !e.ctrlKey && !(e.target instanceof HTMLInputElement)) loot.toggleMute()
+    if (e.key === 'm' && !e.metaKey && !e.ctrlKey && !(e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('input,textarea,select')))) loot.toggleMute()
   }}
 />
 
@@ -75,7 +78,15 @@
   <Header />
 {/if}
 
-{#if router.tab === 'hearth'}
+{#if router.tab === 'overview' || router.tab === 'apps' || router.tab === 'plan'}
+  {#key scope.current}
+    <FounderPage page={router.tab} />
+  {/key}
+{:else if router.tab === 'ask'}
+  <AskPage />
+{:else if router.tab === 'radar'}
+  <RadarPage />
+{:else if router.tab === 'hearth'}
   <HearthPage />
 {:else if router.tab === 'reviews'}
   <ReviewsPage />

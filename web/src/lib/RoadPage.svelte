@@ -396,6 +396,7 @@
 
   // --------------------------------------------------------------------- ads
 
+  let target = $state<number | undefined>()
   const ads = $derived([...(report?.ads ?? [])].sort((a, b) => b.spend - a.spend))
 
   function statusLabel(status: string): string {
@@ -574,6 +575,21 @@
       {/if}
     </div>
 
+    {#if ads.length}
+      <section class="card decisions">
+        <h3>{m.fb_efficiency({result:conversionInline})}</h3>
+        <label>{m.fb_limit({code})} <input type="number" min="0.01" step="0.01" placeholder="—" bind:value={target}/></label>
+        {#each ads.filter(a=>a.spend>0) as ad}
+          {@const cost=ad.tracked && ad.conversions>0 ? ad.spend/ad.conversions:null}
+          <div class="judgment">
+            <strong>{ad.ad || ad.ad_id}</strong>
+            <span>{cost==null?'—':money(cost)}</span>
+            <span>{!ad.tracked?m.fb_fix():cost==null?m.fb_noresult():!target||target<=0?m.fb_settarget():cost>target?m.fb_over():m.fb_under()}</span>
+          </div>
+        {/each}
+        <small>{m.fb_attribution()}</small>
+      </section>
+    {/if}
     <section class="card notes" aria-labelledby="road-notes">
       <h3 id="road-notes">{m.road_notes_title()}</h3>
       {#if notes.length}
@@ -1284,4 +1300,8 @@
   .note.error {
     color: var(--cursed);
   }
+  .decisions label,.decisions small {color:var(--text-dim)}
+  .decisions input {color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:.45rem;width:7rem}
+  .judgment {display:grid;grid-template-columns:1fr 6rem 2fr;gap:.6rem;font-size:.86rem;margin:.75rem 0;overflow-wrap:anywhere}
+  @media(max-width:600px){.judgment{grid-template-columns:1fr 5rem}.judgment span:last-child{grid-column:1/-1}}
 </style>

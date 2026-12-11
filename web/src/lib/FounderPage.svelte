@@ -1,0 +1,253 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { m } from '../paraglide/messages'
+  import { getJSON } from './api'
+  import { scope } from './scope.svelte'
+  import { withApp } from './route.svelte'
+  import { currencyCompact, delta, dayLabel, integer } from './types'
+  import { tabLabel } from './labels'
+  import type { Brief, Alert } from './brief'
+  import type { Plan, Watch } from './planning'
+  import Portfolio from './Portfolio.svelte'
+  import PlanPage from './PlanPage.svelte'
+  import './founder.css'
+
+  let { page }: { page: 'overview' | 'apps' | 'plan' } = $props()
+  let brief = $state<Brief>()
+  let plan = $state<Plan>()
+  let radar = $state<Watch[]>([])
+  let failed = $state(false)
+  let radarError = $state(false)
+  let busy = $state(false)
+  let hidden = $state<string[]>([])
+  let expanded = $state(0)
+  let stopped = false
+  const total = $derived(brief?.total)
+  const watch = $derived(radar.find((t) => t.signal === 'accelerating' && t.role !== 'own' && !t.error))
+  const money = (v: number) => currencyCompact(v, brief?.display_currency ?? 'USD')
+  const key = (a: Alert) => JSON.stringify([scope.current, brief?.to, a.title, a.evidence])
+  const actions = $derived((brief?.alerts ?? []).filter((a) => !hidden.includes(key(a))))
+  const comparison = $derived((brief?.apps ?? []).filter((a) => a.comparable && a.has_ledger))
+  const maxMove = $derived(Math.max(1, ...comparison.map((a) => Math.abs(a.revenue - a.previous_revenue))))
+  function hide(a: Alert) {
+    hidden = [...hidden, key(a)]
+    expanded = 0
+  }
+  async function refresh() {
+    if (busy || stopped) return
+    busy = true
+    const query = '?app=' + encodeURIComponent(scope.current)
+    const [report, notes, board] = await Promise.allSettled([
+      getJSON<Brief>('/api/brief' + query),
+      getJSON<Plan>('/api/plan' + query),
+      getJSON<{ targets: Watch[] }>('/api/radar' + query),
+    ])
+    if (stopped) return
+    failed = report.status === 'rejected' || notes.status === 'rejected'
+    if (report.status === 'fulfilled') brief = report.value
+    if (notes.status === 'fulfilled') plan = notes.value
+    radarError = board.status === 'rejected'
+    if (board.status === 'fulfilled') radar = board.value.targets
+    busy = false
+  }
+  onMount(() => {
+    void refresh()
+    const timer = setInterval(() => {
+      if (!document.hidden && page !== 'plan') void refresh()
+    }, 300000)
+    return () => {
+      stopped = true
+      clearInterval(timer)
+    }
+  })
+</script>
+
+<main class="founder">
+  {#if failed}
+    <p role="alert">{m.fb_failed()} <button onclick={refresh}>{m.fb_retry()}</button></p>
+  {/if}
+  {#if brief && total && plan}
+    <div class="mast">
+      <div class="kicker">
+        {page === 'overview' ? m.fb_brief() : tabLabel(page)} <span> / </span>
+        {scope.label}
+      </div>
+      <div class="dates">{dayLabel(brief.from)} – {dayLabel(brief.to, true)} <span>·</span> {m.fb_utc()}</div>
+    </div>
+    {#if page === 'plan'}
+      <PlanPage {plan} {brief} {refresh} />
+    {:else if page === 'apps'}
+      <Portfolio {plan} {brief} {refresh} />
+    {:else}
+      <section class="hero">
+        <div>
+          <h2>{brief.headline}</h2>
+          <p>{brief.summary}</p>
+          <div class="links">
+            <a class="main-link" href={scope.link('#/apps')}>{m.fb_compare()} →</a>
+            <a href={scope.link('#/ask?question=' + encodeURIComponent(m.fb_question()))}>
+              ✧ {m.fb_explain()}
+            </a>
+          </div>
+        </div>
+        {#if comparison.length > 1 && !scope.active}
+          <div class="drivers">
+            <div class="kicker">{m.fb_drivers()}</div>
+            {#each comparison as row}
+              {@const change = row.revenue - row.previous_revenue}
+              <a href={withApp('#/apps', row.app)}>
+                <span>{row.app}</span>
+                <div class="rail">
+                  <i class:loss={change < 0} style:width={(Math.abs(change) / maxMove) * 49 + '%'}></i>
+                </div>
+                <b class:down={change < 0}>{change > 0 ? '+' : ''}{money(change)}</b>
+              </a>
+            {/each}
+          </div>
+        {:else if total.comparable && total.has_ledger}
+          {@const scale = Math.max(1, ...total.weeks.map(Math.abs))}
+          <div class="drivers">
+            <div class="kicker">{m.fb_weeks()}</div>
+            <div class="weekly">
+              {#each total.weeks as value, i}
+                <div
+                  class:recent={i > 3}
+                  class:negative={value < 0}
+                  style:height={(Math.abs(value) / scale) * 100 + '%'}
+                >
+                  <small>{money(value)}</small>
+                </div>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      </section>
+      <details class="method">
+        <summary>
+          {m.fb_period({
+            previous: dayLabel(brief.previous_from) + ' – ' + dayLabel(brief.previous_to),
+          })}{brief.warnings.length ? ' · ' + m.fb_notes({ count: brief.warnings.length }) : ''}
+        </summary>
+        <p>{m.fb_method()}</p>
+        {#each brief.warnings as warning}<p>{warning}</p>{/each}
+      </details>
+      <div class="columns">
+        <section class="sheet">
+          <div class="split">
+            <h3>{m.fb_focus()}</h3>
+            {#if hidden.length}<button class="plain" onclick={() => (hidden = [])}>
+                {m.fb_restore()}
+              </button>{/if}
+          </div>
+          {#each actions as a, index (a.title + a.app + index)}
+            <article class="focus">
+              <button
+                class="disclose"
+                aria-expanded={index === expanded}
+                onclick={() => (expanded = expanded === index ? -1 : index)}
+              >
+                <span class="num" class:warn={a.kind === 'attention'}>{index + 1}</span>
+                <strong>{a.title}</strong>
+                <span>{index === expanded ? '−' : '+'}</span>
+              </button>
+              {#if expanded === index}
+                <div class="body">
+                  <p>{a.evidence}</p>
+                  <p class="next">{a.action}</p>
+                  <div class="links">
+                    <a href={withApp('#/' + a.tab, a.app || scope.current)}>{tabLabel(a.tab)} ↗</a>
+                    <a
+                      href={withApp(
+                        '#/plan?experiment=' +
+                          encodeURIComponent(a.title) +
+                          '&note=' +
+                          encodeURIComponent(a.action),
+                        a.app || scope.current,
+                      )}
+                    >
+                      {m.fb_experiment()}
+                    </a>
+                    <button class="plain" onclick={() => hide(a)}>{m.fb_hide()}</button>
+                  </div>
+                </div>
+              {/if}
+            </article>
+          {:else}
+            <p>{hidden.length ? m.fb_clear() : m.fb_quiet()}</p>
+          {/each}
+          {#if watch}
+            <a class="signal" href={scope.link('#/radar')}>
+              <span class="kicker">{m.fb_watch()}</span>
+              <strong>{watch.name} ↗</strong>
+              <small>
+                {m.fb_watch_detail({
+                  metric: watch.metric,
+                  now: watch.weekly ?? '—',
+                  before: watch.prior_weekly ?? '—',
+                  date: watch.as_of,
+                })}
+              </small>
+            </a>
+          {:else if radarError}
+            <p>{m.fb_radar_error()}</p>
+          {:else}
+            <a class="signal" href={scope.link('#/radar')}>{m.fb_radar()} →</a>
+          {/if}
+        </section>
+        <aside class="sheet">
+          <h3>{m.fb_business()}</h3>
+          {#if total.pace_30 !== null}
+            <a class="signal pace" href={scope.link('#/plan')}>
+              <span class="kicker">{m.fb_pace()} ↗</span>
+              <strong>{money(total.pace_30)}</strong>
+              <small>{m.fb_assumption()}</small>
+            </a>
+          {/if}
+          {#if total.active != null}
+            <a class="stat" href={scope.link('#/apps')}>
+              <span>{m.fb_subs()}<small>{total.active_as_of}</small></span>
+              <b>
+                {integer(total.active)}{#if total.previous_active != null}<small>
+                    {delta(total.active, total.previous_active).label}
+                  </small>{/if}
+              </b>
+            </a>
+          {/if}
+          {#if brief.social}
+            {@const social = brief.social}
+            <a class="stat" href={scope.link('#/brand')}>
+              <span>
+                {m.fb_follows()}<small>
+                  {social.comparable
+                    ? m.fb_vs({ value: integer(social.previous_net_followers) })
+                    : social.as_of}
+                </small>
+              </span>
+              <b>{social.net_followers > 0 ? '+' : ''}{integer(social.net_followers)} ↗</b>
+            </a>
+          {/if}
+          {#if brief.ads && brief.ads.spend != null}
+            {@const ads = brief.ads}
+            <a class="stat" href={scope.link('#/road')}>
+              <span>
+                {m.fb_spend()}<small>
+                  {ads.conversions == null
+                    ? m.fb_unknown()
+                    : (ads.conversion_label || m.fb_results()) + ' · ' + integer(ads.conversions)}
+                </small>
+              </span>
+              <b>{money(brief.ads.spend)} ↗</b>
+            </a>
+          {/if}
+          <div class="links">
+            <a href={scope.link('#/vault')}>{m.fb_ledger()} →</a><a href={scope.link('#/feed')}>
+              {m.fb_live()} →
+            </a>
+          </div>
+        </aside>
+      </div>
+    {/if}
+  {:else if !failed}
+    <p role="status">{m.fb_loading()}</p>
+  {/if}
+</main>

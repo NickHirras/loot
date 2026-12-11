@@ -94,6 +94,7 @@ func runServe(args []string) error {
 	cfg.Since = *since
 
 	if cfg.Demo.Enabled {
+		cfg.Funnel.ConversionLabel = "Store button tap"
 		if *demoReset {
 			if err := removeDemoDB(cfg); err != nil {
 				return err
@@ -564,6 +565,7 @@ func runServe(args []string) error {
 	// An unlock invalidates the wall's memo, so the refetch its websocket nudge
 	// provokes cannot be answered with a board from before the trophy.
 	codexSvc.OnChange = srv.InvalidateCodex
+	go srv.RunRadar(ctx)
 	return srv.ListenAndServe(ctx)
 }
 

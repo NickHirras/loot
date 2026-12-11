@@ -49,18 +49,22 @@
         (t.id !== 'brand' || brand.enabled === true || router.tab === 'brand'),
     ),
   )
+  const primary = ['overview', 'apps', 'brand', 'road', 'vault', 'radar', 'plan', 'ask']
+  let more = $state(false)
   const brokenSources = $derived(loot.sources.filter((s) => !!s.last_error).length)
   const warningSources = $derived(loot.sources.filter((s) => !s.last_error && !!s.token_warning).length)
 </script>
 
 <svelte:window
+  onhashchange={() => { more = false; sourcesOpen = false }}
   onclick={(e) => {
+    if (!(e.target instanceof Element && e.target.closest('.more-button'))) more = false
     if (sourcesOpen && sourcesEl && e.target instanceof Node && !sourcesEl.contains(e.target)) {
       sourcesOpen = false
     }
   }}
   onkeydown={(e) => {
-    if (e.key === 'Escape' && sourcesOpen) sourcesOpen = false
+    if (e.key === 'Escape') { sourcesOpen = false; more = false }
   }}
 />
 
@@ -93,31 +97,13 @@
     <div class="scope-slot"><ScopeSelect /></div>
 
     <nav class="tabs" aria-label={m.header_nav_label()}>
-      {#each tabs as tab (tab.id)}
-        <a
-          class="tab"
-          class:current={router.tab === tab.id}
-          href={scope.link(tab.hash)}
-          aria-current={router.tab === tab.id ? 'page' : undefined}
-        >
-          {tabLabel(tab.id)}
-          <!-- The one badge in the header that is not about money: how many
-               days are still unexplained. It is a count, never a warning. -->
-          {#if tab.id === 'quests' && loot.openMysteries > 0}
-            <span class="tab-badge" title={m.header_open_mysteries_title({ count: loot.openMysteries })}>
-              {loot.openMysteries}
-            </span>
-          {/if}
-          <!-- And the one badge in Loot that is allowed to be red. A boss is a
-               crash you are in the middle of fixing: the only thing here where
-               looking twice a day genuinely helps. -->
-          {#if tab.id === 'quests' && loot.aliveBosses > 0}
-            <span class="tab-badge danger" title={m.header_boss_fights_title({ count: loot.aliveBosses })}>
-              {loot.aliveBosses}
-            </span>
-          {/if}
-        </a>
+      {#each primary as id}
+        {@const entry = tabs.find(t => t.id === id)}
+        {#if entry}
+          <a class="tab" class:current={router.tab === id} class:ask={id === 'ask'} href={scope.link(entry.hash)} aria-current={router.tab === id ? 'page' : undefined}>{id === 'ask' ? '✧ ' : ''}{tabLabel(id)}</a>
+        {/if}
       {/each}
+      <button class="more-button tab" class:current={!primary.includes(router.tab)} aria-expanded={more} onclick={() => more = !more}>{primary.includes(router.tab) ? m.nav_more() : tabLabel(router.tab)} ▾</button>
     </nav>
 
     <div class="right">
@@ -149,7 +135,37 @@
     </div>
   </div>
 
-  <div class="stats">
+  {#if more}
+    <nav class="extras" aria-label={m.nav_more()}>
+      {#each tabs.filter(t => !primary.includes(t.id)) as tab (tab.id)}
+        <a
+          class="tab"
+          class:current={router.tab === tab.id}
+          href={scope.link(tab.hash)}
+          aria-current={router.tab === tab.id ? 'page' : undefined}
+        >
+          {tabLabel(tab.id)}
+          <!-- The one badge in the header that is not about money: how many
+               days are still unexplained. It is a count, never a warning. -->
+          {#if tab.id === 'quests' && loot.openMysteries > 0}
+            <span class="tab-badge" title={m.header_open_mysteries_title({ count: loot.openMysteries })}>
+              {loot.openMysteries}
+            </span>
+          {/if}
+          <!-- And the one badge in Loot that is allowed to be red. A boss is a
+               crash you are in the middle of fixing: the only thing here where
+               looking twice a day genuinely helps. -->
+          {#if tab.id === 'quests' && loot.aliveBosses > 0}
+            <span class="tab-badge danger" title={m.header_boss_fights_title({ count: loot.aliveBosses })}>
+              {loot.aliveBosses}
+            </span>
+          {/if}
+        </a>
+      {/each}
+    </nav>
+  {/if}
+  <div class="stats" class:quiet={router.tab !== 'feed' && router.tab !== 'codex' && router.tab !== 'quests' && router.tab !== 'hearth'}>
+    {#if router.tab === 'feed' || router.tab === 'codex' || router.tab === 'quests' || router.tab === 'hearth'}
     <div class="xp-block">
       <div class="xp-top">
         <span class="level">{m.header_level({ level })}</span>
@@ -178,6 +194,7 @@
       {/each}
     </ul>
 
+    {/if}
     <div class="sources-box" bind:this={sourcesEl}>
       <button
         class="sources-toggle"
@@ -704,7 +721,7 @@
    *
    * 900px matches the Hearth and the globe, which stack at the same width.
    */
-  @media (max-width: 900px) {
+  @media (max-width: 1200px) {
     /*
      * Stacked, this header is three rows plus the counters — 336px measured on
      * a 375×812 phone, and every pixel of it was pinned. Two fifths of the
@@ -836,5 +853,21 @@
     .right {
       gap: 0.35rem;
     }
+  }
+  .tab.ask { color:#c4b5fd }
+  .more-button { background:transparent }
+  .extras { display:flex; flex-wrap:wrap; gap:.5rem; justify-content:center; padding:.6rem 1rem; border-top:1px solid var(--border-soft) }
+  .stats.quiet {display:flex; justify-content:flex-end; padding:0 1.2rem .2rem}
+  .quiet .sources-toggle { padding:0 .2rem; min-height:22px; background:none; border:none; font-size:.72rem }
+  .quiet .sources-box { max-width:100% }
+  .scoped-to { display:none }
+  @media(min-width:1201px) {
+    .bar {gap:.4rem; padding-top:1rem}
+    .tab {padding:.4rem .55rem}
+    .brand,.scope-slot {flex-shrink:0}
+  }
+  @media(max-width:1200px) {
+    .tabs {mask-image:none; -webkit-mask-image:none}
+    .extras .tab {min-height:44px}
   }
 </style>

@@ -1,0 +1,209 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+)
+
+// RadarTarget describes one listing or public profile. An "own" listing is
+// followed via the same mechanism as a peer, in the same territory.
+type RadarTarget struct {
+	ID          string       `json:"id"`
+	Name        string       `json:"name"`
+	URL         string       `json:"url"`
+	App         string       `json:"app"`
+	Kind        string       `json:"kind"`
+	Role        string       `json:"role"`
+	Metric      string       `json:"metric"`
+	Country     string       `json:"country"`
+	AppleID     string       `json:"-"`
+	Error       string       `json:"error"`
+	History     []RadarPoint `json:"history"`
+	Signal      string       `json:"signal"`
+	Weekly      *int         `json:"weekly"`
+	PriorWeekly *int         `json:"prior_weekly"`
+	AsOf        string       `json:"as_of"`
+}
+
+type RadarPoint struct {
+	Day     string   `json:"day"`
+	Value   *int     `json:"value"`
+	Rating  *float64 `json:"rating"`
+	Version string   `json:"version"`
+	Price   string   `json:"price"`
+	Note    string   `json:"note"`
+}
+
+var ErrDuplicateRadar = errors.New("already watching this link and metric for that product")
+
+func (s *Store) AddRadar(ctx context.Context, t RadarTarget) error {
+	return s.WithTx(ctx, func(tx *Store) error {
+		res, err := tx.q.ExecContext(ctx, `INSERT INTO radar_targets (id,name,url,app,kind,role,metric,country,apple_id)
+			VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT (url,app,metric) DO NOTHING`, t.ID, t.Name, t.URL, t.App, t.Kind, t.Role, t.Metric, t.Country, t.AppleID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrDuplicateRadar
+		}
+		for _, p := range t.History {
+			if err := tx.RecordRadar(ctx, t.ID, p); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// RecordRadar replaces a corrected same-day count. A note on a day with a
+// reading must never wipe out that reading, nor can a poll wipe out a note.
+func (s *Store) RecordRadar(ctx context.Context, id string, p RadarPoint) error {
+	_, err := s.q.ExecContext(ctx, `INSERT INTO radar_points (target,day,value,rating,price,version,note)
+		VALUES (?,?,?,?,?,?,?)
+		ON CONFLICT (target,day) DO UPDATE SET
+		    value=COALESCE(excluded.value,value), rating=COALESCE(excluded.rating,rating),
+		    price=COALESCE(NULLIF(excluded.price,''),price), version=COALESCE(NULLIF(excluded.version,''),version),
+		    note=trim(note || char(10) || excluded.note,char(10))`, id, p.Day, p.Value, p.Rating, p.Price, p.Version, p.Note)
+	return err
+}
+
+// RadarKind checks editing permissions without loading unrelated notes.
+func (s *Store) RadarKind(ctx context.Context, id string) (string, error) {
+	var kind string
+	err := s.q.QueryRowContext(ctx, `SELECT kind FROM radar_targets WHERE id=?`, id).Scan(&kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return kind, err
+}
+
+// RadarDue returns only the three identifiers needed by the Apple poller.
+// A note written before the poll should not count as an Apple snapshot.
+func (s *Store) RadarDue(ctx context.Context, day string) ([]RadarTarget, error) {
+	rows, err := s.q.QueryContext(ctx, `SELECT id, apple_id, country FROM radar_targets t
+		WHERE kind = 'apple' AND apple_id <> '' AND NOT EXISTS (
+			SELECT 1 FROM radar_points p WHERE p.target=t.id AND p.day=?
+			AND (p.value IS NOT NULL OR p.rating IS NOT NULL OR p.price<>'' OR p.version<>'')
+		) ORDER BY id`, day)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var due []RadarTarget
+	for rows.Next() {
+		var t RadarTarget
+		if err := rows.Scan(&t.ID, &t.AppleID, &t.Country); err != nil {
+			return nil, err
+		}
+		due = append(due, t)
+	}
+	return due, rows.Err()
+}
+
+func (s *Store) SetRadarError(ctx context.Context, id, message string) error {
+	_, err := s.q.ExecContext(ctx, `UPDATE radar_targets SET last_error=? WHERE id=?`, message, id)
+	return err
+}
+
+func (s *Store) DeleteRadar(ctx context.Context, id string) (bool, error) {
+	res, err := s.q.ExecContext(ctx, `DELETE FROM radar_targets WHERE id=?`, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// Radar keeps the last 90 dated observations on each card. A separate
+// history limit per target stops one busy listing from crowding out others.
+func (s *Store) Radar(ctx context.Context, app string) ([]RadarTarget, error) {
+	rows, err := s.q.QueryContext(ctx, `SELECT t.id,t.name,t.url,t.app,t.kind,t.role,t.metric,t.country,t.apple_id,t.last_error,
+		COALESCE(p.day,''),p.value,p.rating,COALESCE(p.price,''),COALESCE(p.version,''),COALESCE(p.note,'')
+		FROM radar_targets t
+		LEFT JOIN radar_points p ON p.target=t.id AND p.day IN
+			(SELECT day FROM radar_points WHERE target=t.id ORDER BY day DESC LIMIT 90)
+		WHERE (?='' OR t.app=?)
+		ORDER BY t.id DESC,p.day`, app, app)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []RadarTarget{}
+	for rows.Next() {
+		var t RadarTarget
+		var p RadarPoint
+		if err := rows.Scan(&t.ID, &t.Name, &t.URL, &t.App, &t.Kind, &t.Role, &t.Metric, &t.Country, &t.AppleID, &t.Error,
+			&p.Day, &p.Value, &p.Rating, &p.Price, &p.Version, &p.Note); err != nil {
+			return nil, err
+		}
+		if len(list) == 0 || list[len(list)-1].ID != t.ID {
+			t.History = []RadarPoint{}
+			list = append(list, t)
+		}
+		if p.Day != "" {
+			v := &list[len(list)-1]
+			v.History = append(v.History, p)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range list {
+		list[i].assessRadar(time.Now().UTC())
+	}
+	return list, nil
+}
+
+// Use actual boundary observations. Never stretch an irregular manual sample
+// to a full week. A drop in cumulative ratings can mean a store reset.
+func (t *RadarTarget) assessRadar(now time.Time) {
+	t.Signal = "pending"
+	counts := map[string]int{}
+	for _, p := range t.History {
+		if p.Value != nil {
+			t.AsOf = p.Day
+			counts[p.Day] = *p.Value
+		}
+	}
+	end, err := time.Parse(time.DateOnly, t.AsOf)
+	if err != nil || t.Error != "" || now.Sub(end) >= 48*time.Hour {
+		return
+	}
+	mid := end.AddDate(0, 0, -7).Format(time.DateOnly)
+	start := end.AddDate(0, 0, -14).Format(time.DateOnly)
+	if t.Metric == "ratings" {
+		prev := -1
+		for _, p := range t.History {
+			if p.Value == nil || p.Day < start {
+				continue
+			}
+			if *p.Value < prev {
+				t.Signal = "reset"
+				return
+			}
+			prev = *p.Value
+		}
+	}
+	before, ok := counts[mid]
+	if !ok {
+		return
+	}
+	change := counts[t.AsOf] - before
+	t.Weekly = &change
+	base, ok := counts[start]
+	if !ok {
+		return
+	}
+	prior := before - base
+	t.PriorWeekly = &prior
+	switch {
+	case change >= 10 && change*2 >= 3*max(0, prior):
+		t.Signal = "accelerating"
+	case prior >= 10 && prior*2 >= 3*max(0, change):
+		t.Signal = "slowing"
+	default:
+		t.Signal = "steady"
+	}
+}

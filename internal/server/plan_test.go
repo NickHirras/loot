@@ -1,0 +1,72 @@
+package server_test
+
+import (
+	"fmt"
+	"github.com/nickhirras/loot/internal/core"
+	"net/http"
+	"testing"
+)
+
+func TestPlanLifecycle(t *testing.T) {
+	h := newHarness(t, false)
+	for _, body := range []string{
+		`{"title":"Bad","day":"2026-01-01","kind":"expense","amount":-2}`,
+		`{"title":"Bad","day":"yesterday","kind":"note"}`,
+		`{"title":"Bad","day":"2026-01-01","kind":"unknown"}`,
+	} {
+		if r, _ := h.post(t, "/api/plan", body); r.StatusCode != 400 {
+			t.Fatalf("unexpected status %d", r.StatusCode)
+		}
+	}
+	day := briefDay(12)
+	for j := 5; j <= 19; j++ {
+		for _, app := range []string{"Alpha", "Beta"} {
+			money := 10.
+			if j < 12 {
+				money = 20
+			}
+			if j == 12 || app == "Beta" {
+				money = 1000
+			}
+			insertBrief(t, h, core.Event{App: app, Day: briefDay(j), Kind: "sale", Source: "appstore", IsLedger: true, Quantity: 1, AmountBase: money})
+		}
+	}
+	r, created := h.post(t, "/api/plan", fmt.Sprintf(`{"app":"Alpha","day":"%s","title":"Test","kind":"experiment"}`, day))
+	if r.StatusCode != 200 {
+		t.Fatal(created)
+	}
+	id := fmt.Sprint(created["id"])
+	_, other := h.get(t, "/api/plan?app=Beta")
+	if len(other["items"].([]any)) != 0 {
+		t.Fatal("cross-scope item")
+	}
+	_, all := h.get(t, "/api/plan")
+	check := all["checks"].(map[string]any)[id].(map[string]any)
+	if check["before"] != 70. || check["after"] != 140. {
+		t.Fatal(check)
+	}
+	r, _ = h.post(t, "/api/plan", fmt.Sprintf(`{"id":%s,"app":"Alpha","day":"%s","title":"Test","kind":"experiment","done":true,"outcome":"Done"}`, id, day))
+	if r.StatusCode != 200 {
+		t.Fatal(r.StatusCode)
+	}
+	_, got := h.get(t, "/api/plan?app=Alpha")
+	if got["items"].([]any)[0].(map[string]any)["outcome"] != "Done" {
+		t.Fatal(got)
+	}
+	req, err := http.NewRequest("DELETE", h.srv.URL+"/api/plan/"+id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err = h.srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Body.Close()
+	if r.StatusCode != 204 {
+		t.Fatal(r.StatusCode)
+	}
+	_, got = h.get(t, "/api/plan")
+	if len(got["items"].([]any)) != 0 {
+		t.Fatal("still exists")
+	}
+}

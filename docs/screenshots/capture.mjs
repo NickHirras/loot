@@ -22,7 +22,8 @@
  * --demo-reset matters: the chest shots need yesterday's chest still shut, and
  * opening it is a one-way door.
  */
-import { chromium } from 'playwright'
+import { createRequire } from 'node:module'
+const { chromium } = createRequire(process.cwd() + '/package.json')('playwright')
 import { fileURLToPath } from 'node:url'
 import { dirname } from 'node:path'
 
@@ -34,7 +35,11 @@ const OUT = process.env.OUT ?? dirname(fileURLToPath(import.meta.url))
 const HIDE_CHROME = `.unlock { display: none !important; }`
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-const browser = await chromium.launch()
+const response = await fetch(BASE + '/api/report?include_series=0')
+if (!response.ok || (await response.json()).demo !== true) {
+  throw new Error('Refusing to capture anything but a Loot demo')
+}
+const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH})
 const ctx = await browser.newContext({
   viewport: { width: 1400, height: 900 },
   deviceScaleFactor: 1,
@@ -50,6 +55,7 @@ async function go(hash, settle = 2500) {
   // anything. So every page here is a real document load.
   await page.goto('about:blank')
   await page.goto(BASE + '/' + hash, { waitUntil: 'load' })
+  if (hash !== '#/ambient') await page.locator('header .demo').first().waitFor({timeout:10000})
   await page.addStyleTag({ content: HIDE_CHROME })
   await sleep(settle)
 }
@@ -58,8 +64,24 @@ async function shot(name) {
   console.log('  wrote', name + '.png')
 }
 
-// -- feed, first, while the chest badge is still in the header.
-await go('#/', 4000)
+// These views use only the isolated demo. A short run refreshes the README.
+await page.setViewportSize({width:1400,height:1040})
+for(const name of ['overview', 'apps', 'radar', 'plan', 'ask', 'road', 'brand']) {
+  await go(name==='overview'?'#/':'#/'+name, 1100)
+  if (name==='overview') await page.locator('.hero h2').waitFor()
+  if (name==='ask') await page.getByRole('button',{name:'Morning brief',exact:true}).click()
+  if (name==='road') await page.locator('.decisions input').fill('3')
+  if (name==='plan') await page.locator('input[type=range]').press('ArrowRight')
+  await shot(name)
+}
+await page.setViewportSize({width:1400,height:900})
+if (process.argv.includes('--brief')) {
+  await browser.close()
+  process.exit(0)
+}
+
+// -- feed, while the chest badge is still in the header.
+await go('#/feed', 4000)
 console.log('chest badge present:', await page.locator('.chest-badge').count())
 await shot('feed')
 

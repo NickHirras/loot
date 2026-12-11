@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import StatTile from './StatTile.svelte'
+  import { scope } from './scope.svelte'
   import { reviews } from './reviews.svelte'
   import { sourceName } from './labels'
   import { seriesColor } from './palette'
@@ -103,6 +104,9 @@
     </div>
 
     <div class="bar-controls">
+      {#if data?.reviews.length}
+        <a class="ask" href={scope.link('#/ask?preset=reviews')}>{m.ask_feedback_link()}</a>
+      {/if}
       <div class="picker" role="group" aria-label={m.reviews_store_label()}>
         {#each STORES as st (st.id)}
           <button
@@ -401,6 +405,11 @@
   .range {
     font-size: 0.72rem;
     color: var(--text-faint);
+  }
+
+  .ask {
+    color: var(--accent);
+    font-size: .85rem;
   }
 
   .bar-controls {

@@ -129,3 +129,14 @@ func TestMCPAllowWritesAndErrors(t *testing.T) {
 		t.Fatalf("expected isError=true, got %+v", res)
 	}
 }
+
+func TestReadOnlyBusinessTools(t *testing.T) {
+	stub := &stubDoer{resp: json.RawMessage(`{}`)}
+	srv := mcp.New(mcp.Options{Client: stub})
+	for _, name := range []string{"brief", "social", "plan", "radar"} {
+		runRPC(t, srv, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"loot_`+name+`","arguments":{"app":"Test App","days":28}}}`)
+		if stub.lastMethod != "GET" || stub.lastPath != "/api/"+name || stub.lastQuery.Get("app") != "Test App" || (stub.lastQuery.Get("days") == "28") != (name == "social") {
+			t.Errorf("%s request %s %s %v", name, stub.lastMethod, stub.lastPath, stub.lastQuery)
+		}
+	}
+}

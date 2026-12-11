@@ -89,7 +89,7 @@ function scopeQuery(): string {
  * English — but the header is what a later release will translate against, and
  * a header added in one of three places is a header that is wrong in two.
  */
-async function request(path: string, init: RequestInit = {}): Promise<Response> {
+export async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const res = await fetch(path, {
     ...init,
     headers: {
@@ -106,13 +106,13 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   return res
 }
 
-async function getJSON<T>(path: string): Promise<T> {
+export async function getJSON<T>(path: string): Promise<T> {
   const res = await request(path)
   if (!res.ok) throw new Error(`${path}: ${res.status} ${res.statusText}`)
   return (await res.json()) as T
 }
 
-async function postJSON(path: string, body: unknown): Promise<Response> {
+export async function postJSON(path: string, body: unknown): Promise<Response> {
   const res = await request(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

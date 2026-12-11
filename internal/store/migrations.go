@@ -298,4 +298,58 @@ UPDATE events SET kind = 'country_gain' WHERE source = 'snapcraft' AND kind = 'i
 CREATE INDEX events_audience_idx ON events(source, app, day) WHERE kind = 'audience';
 `,
 	},
+	{
+		Name: "0009_planning",
+		SQL: `
+CREATE TABLE plan_items (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ app TEXT NOT NULL COLLATE NOCASE, kind TEXT NOT NULL, day TEXT NOT NULL,
+ title TEXT NOT NULL, note TEXT NOT NULL, outcome TEXT NOT NULL,
+ amount REAL NOT NULL, done INTEGER NOT NULL, currency TEXT NOT NULL
+);
+CREATE INDEX plan_app_day ON plan_items(app, day);
+CREATE TABLE usage_days (
+ app TEXT NOT NULL COLLATE NOCASE, day TEXT NOT NULL, active INTEGER NOT NULL,
+ activated INTEGER NOT NULL, cohort INTEGER NOT NULL, retained INTEGER NOT NULL,
+ PRIMARY KEY (app,day)
+);
+`,
+	},
+	{
+		// Observations are separate from the owner's events so a competitor
+		// can never contribute ratings, revenue, drops or quest progress.
+		Name: "0010_radar",
+		SQL: `
+CREATE TABLE radar_targets (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    app TEXT NOT NULL COLLATE NOCASE,
+    role TEXT NOT NULL,
+    metric TEXT NOT NULL,
+    country TEXT NOT NULL,
+    apple_id TEXT NOT NULL,
+    last_error TEXT NOT NULL DEFAULT '',
+    UNIQUE (url, app, metric)
+);
+CREATE TABLE radar_points (
+    target TEXT NOT NULL REFERENCES radar_targets(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    value INTEGER,
+    rating REAL,
+    price TEXT NOT NULL DEFAULT '',
+    version TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (target, day)
+);
+`,
+	},
+	{
+		Name: "0011_usage_mrr",
+		SQL: `
+ALTER TABLE usage_days ADD COLUMN mrr REAL CHECK (mrr IS NULL OR mrr >= 0);
+ALTER TABLE usage_days ADD COLUMN currency TEXT NOT NULL DEFAULT '';
+`,
+	},
 }

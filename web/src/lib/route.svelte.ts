@@ -1,5 +1,5 @@
 /**
- * The whole router. Loot has six pages, so a hash and a `$state` are enough —
+ * The whole router. A hash and a `$state` are enough —
  * no dependency, no history juggling, and it survives being served from any
  * sub-path because the hash never reaches the server.
  */
@@ -7,7 +7,12 @@
 // has to be read at render time and a `const` would freeze the English one in
 // place at import time.
 export const TABS = [
-  { id: 'feed', hash: '#/' },
+  { id: 'overview', hash: '#/' },
+  { id: 'apps', hash: '#/apps' },
+  { id: 'radar', hash: '#/radar' },
+  { id: 'plan', hash: '#/plan' },
+  { id: 'ask', hash: '#/ask' },
+  { id: 'feed', hash: '#/feed' },
   { id: 'vault', hash: '#/vault' },
   { id: 'road', hash: '#/road' },
   { id: 'brand', hash: '#/brand' },
@@ -34,22 +39,7 @@ function parse(hash: string): Route {
   const [path, query] = hash.replace(/^#\/?/, '').split('?')
   if (path === 'ambient') return { tab: 'hearth', ambient: true }
 
-  const tab: Tab =
-    path === 'vault'
-      ? 'vault'
-      : path === 'road'
-        ? 'road'
-        : path === 'brand'
-          ? 'brand'
-          : path === 'hearth'
-        ? 'hearth'
-        : path === 'reviews'
-          ? 'reviews'
-          : path === 'quests'
-          ? 'quests'
-          : path === 'codex'
-            ? 'codex'
-            : 'feed'
+  const tab = TABS.find(t => t.id === path)?.id ?? 'overview'
   const ambient = tab === 'hearth' && new URLSearchParams(query ?? '').get('ambient') === '1'
   return { tab, ambient }
 }
@@ -90,6 +80,7 @@ class Router {
   start(): () => void {
     const sync = () => {
       const route = parse(location.hash)
+      if (this.tab !== route.tab) window.scrollTo(0, 0)
       this.tab = route.tab
       this.ambient = route.ambient
     }

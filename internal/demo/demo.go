@@ -188,6 +188,18 @@ func (d *Demo) Seed(ctx context.Context) (Result, error) {
 				return err
 			}
 		}
+		if prev.Version == 0 {
+			for _, item := range []store.PlanItem{
+				{Kind: "context", Day: core.DayOf(start), Title: "Grow subscriptions sustainably", Note: "Focus on renewals and keep paid acquisition measurable."},
+				{Kind: "goal", Day: core.DayOf(yesterday.AddDate(0, 1, 0)), Title: "Next 30-day revenue milestone", Amount: 18000, Currency: "USD"},
+				{Kind: "expense", Day: core.DayOf(yesterday.AddDate(0, 0, -5)), Title: "Hosting and developer tools", Amount: 145, Currency: "USD"},
+				{App: apps[1].Name, Kind: "experiment", Day: core.DayOf(yesterday.AddDate(0, 0, -12)), Title: "Test a shorter store preview", Note: "Compare paid units and listing visits after two full weeks."},
+			} {
+				if _, err := tx.SavePlanItem(ctx, item); err != nil {
+					return err
+				}
+			}
+		}
 		if err := d.seedWonFights(ctx, tx, pipe, yesterday, span); err != nil {
 			return err
 		}

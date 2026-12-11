@@ -1,0 +1,100 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+)
+
+// PlanItem captures decisions alongside results, outside the immutable ledger.
+// Amounts keep the currency they were entered in if display_currency changes.
+type PlanItem struct {
+	ID       int64   `json:"id"`
+	App      string  `json:"app"`
+	Kind     string  `json:"kind"`
+	Day      string  `json:"day"`
+	Title    string  `json:"title"`
+	Note     string  `json:"note"`
+	Outcome  string  `json:"outcome"`
+	Amount   float64 `json:"amount"`
+	Currency string  `json:"currency"`
+	Done     bool    `json:"done"`
+}
+
+func (s *Store) PlanItems(ctx context.Context, app string) ([]PlanItem, error) {
+	rows, err := s.q.QueryContext(ctx, `SELECT id,app,kind,day,title,note,outcome,amount,currency,done FROM plan_items
+ WHERE ?='' OR app=? OR (app='' AND kind='context') ORDER BY day DESC,id DESC`, app, app)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PlanItem{}
+	for rows.Next() {
+		var i PlanItem
+		if err := rows.Scan(&i.ID, &i.App, &i.Kind, &i.Day, &i.Title, &i.Note, &i.Outcome, &i.Amount, &i.Currency, &i.Done); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	return items, rows.Err()
+}
+
+func (s *Store) SavePlanItem(ctx context.Context, i PlanItem) (int64, error) {
+	if i.ID == 0 {
+		r, err := s.q.ExecContext(ctx, `INSERT INTO plan_items(app,kind,day,title,note,outcome,amount,currency,done) VALUES(?,?,?,?,?,?,?,?,?)`, i.App, i.Kind, i.Day, i.Title, i.Note, i.Outcome, i.Amount, i.Currency, i.Done)
+		if err != nil {
+			return 0, err
+		}
+		return r.LastInsertId()
+	}
+	r, err := s.q.ExecContext(ctx, `UPDATE plan_items SET day=?,title=?,note=?,outcome=?,amount=?,done=? WHERE id=? AND app=? AND kind=? AND (amount=0 OR currency=?)`, i.Day, i.Title, i.Note, i.Outcome, i.Amount, i.Done, i.ID, i.App, i.Kind, i.Currency)
+	if err != nil {
+		return 0, err
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return 0, sql.ErrNoRows
+	}
+	return i.ID, nil
+}
+
+func (s *Store) DeletePlanItem(ctx context.Context, id int64) error {
+	_, err := s.q.ExecContext(ctx, "DELETE FROM plan_items WHERE id=?", id)
+	return err
+}
+
+// UsageDay contains aggregates from the app operator. A cohort is people
+// who started seven days before Day, retained is how many returned on Day.
+// The app determines what action counts as meaningful. No user IDs are stored.
+type UsageDay struct {
+	App       string `json:"app"`
+	Day       string `json:"day"`
+	Active    int    `json:"active"`
+	Activated int    `json:"activated"`
+	Cohort    int    `json:"cohort"`
+	Retained  int    `json:"retained"`
+	// MRR is the reported monthly recurring run rate on this day. Missing
+	// means no snapshot, not zero. Never infer it from cash receipts.
+	MRR      *float64 `json:"mrr"`
+	Currency string   `json:"currency,omitempty"`
+}
+
+func (s *Store) SaveUsage(ctx context.Context, u UsageDay) error {
+	_, err := s.q.ExecContext(ctx, `INSERT INTO usage_days(app,day,active,activated,cohort,retained,mrr,currency) VALUES(?,?,?,?,?,?,?,?)
+ ON CONFLICT(app,day) DO UPDATE SET active=excluded.active,activated=excluded.activated,cohort=excluded.cohort,retained=excluded.retained,mrr=excluded.mrr,currency=excluded.currency`, u.App, u.Day, u.Active, u.Activated, u.Cohort, u.Retained, u.MRR, u.Currency)
+	return err
+}
+func (s *Store) Usage(ctx context.Context, app, from, to string) ([]UsageDay, error) {
+	rows, err := s.q.QueryContext(ctx, `SELECT app,day,active,activated,cohort,retained,mrr,currency FROM usage_days WHERE (?='' OR app=?) AND day BETWEEN ? AND ? ORDER BY day,app`, app, app, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	days := []UsageDay{}
+	for rows.Next() {
+		var u UsageDay
+		if err := rows.Scan(&u.App, &u.Day, &u.Active, &u.Activated, &u.Cohort, &u.Retained, &u.MRR, &u.Currency); err != nil {
+			return nil, err
+		}
+		days = append(days, u)
+	}
+	return days, rows.Err()
+}

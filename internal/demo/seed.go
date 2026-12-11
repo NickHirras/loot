@@ -14,6 +14,7 @@ import (
 	"github.com/nickhirras/loot/internal/pipeline"
 	"github.com/nickhirras/loot/internal/sources/appstore"
 	"github.com/nickhirras/loot/internal/sources/googleplay"
+	"github.com/nickhirras/loot/internal/store"
 )
 
 // This file invents the past: for each day of the window it decides what each
@@ -301,6 +302,34 @@ func (d *Demo) generateDay(ctx context.Context, pipe *pipeline.Pipeline, p dayPl
 			if err := d.crashDay(ctx, pipe, p, a); err != nil {
 				return err
 			}
+		}
+	}
+	// Keep acquisition and aggregate usage deterministic without consuming
+	// the sales generator's random stream.
+	for n, a := range apps {
+		var mrr *float64
+		if a.Subscribers > 0 {
+			amount := float64(a.Subscribers)*3 + float64(9*p.index)
+			mrr = &amount
+		}
+		if err := pipe.Store.SaveUsage(ctx, store.UsageDay{App: a.Name, MRR: mrr, Currency: pipe.DisplayCurrency, Day: p.date, Active: 700 + n*180 + p.index*4, Activated: 55 + p.index%30, Cohort: 100, Retained: 18 + n*3 + p.index%10}); err != nil {
+			return err
+		}
+	}
+	if err := d.reviewDay(ctx, pipe, p); err != nil {
+		return err
+	}
+	for n, title := range []string{"Weekend forecast", "Plan your hike"} {
+		ad := core.AdDay{AdID: fmt.Sprint(n + 1), Ad: title, Campaign: "Orbit outdoors", Status: "ACTIVE", Spend: float64(8 + p.index%6 + n), Currency: "USD", Impressions: 1000 + p.index, Reach: 850, LinkClicks: 60, LandingPageViews: 45, Tracked: true, Conversions: 5 + p.index%4}
+		if n == 1 && p.index >= p.span-10 {
+			ad.Conversions = 0
+		}
+		body, err := json.Marshal(ad)
+		if err != nil {
+			return err
+		}
+		if err := d.ingest(ctx, pipe, core.Event{ID: core.NewIDAt(p.day), Source: "metaads", App: apps[1].Name, Kind: core.KindAdDay, OccurredAt: p.day, ObservedAt: p.day, Day: p.date, DedupeKey: "demo.ad." + ad.AdID + "." + p.date, Silent: true, Payload: body}); err != nil {
+			return err
 		}
 	}
 	if err := d.socialDay(ctx, pipe, p); err != nil {
@@ -934,3 +963,43 @@ func uuidLike(rng *rand.Rand) string {
 }
 
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
+
+// The review and the cumulative rating count are different measures.
+// Only the former is written feedback that Ask Loot may quote.
+func (d *Demo) reviewDay(ctx context.Context, pipe *pipeline.Pipeline, p dayPlan) error {
+	for index, a := range apps[:2] {
+		rating := core.RatingSnapshotPayload{AverageRating: 4.8 - float64(index)*0.4, RatingCount: 510 + 3*p.index + index*125, CumulativeCount: true}
+		kind := core.KindRatingSnapshot
+		body, err := json.Marshal(rating)
+		if err != nil {
+			return err
+		}
+		event := core.Event{ID: core.NewIDAt(p.day), Source: "appstore", Kind: kind, App: a.Name, OccurredAt: p.day, ObservedAt: p.day, Day: p.date, DedupeKey: "demo.stars." + a.Name + p.date, Silent: true, Payload: body}
+		if err := d.ingest(ctx, pipe, event); err != nil {
+			return err
+		}
+		var review core.ReviewPayload
+		switch p.span - p.index {
+		case 5:
+			review = core.ReviewPayload{Rating: 5, Body: []string{"I found a year of meeting notes in seconds.", "Love the weekend forecast on the home screen."}[index]}
+		case 9:
+			review = core.ReviewPayload{Rating: 2, Body: []string{"The app closes when I attach a photo offline.", "The rain widget still shows yesterday after I travel."}[index]}
+		case 12:
+			review = core.ReviewPayload{Rating: 4, Body: []string{"Search works well. Please add voice notes.", "The hourly rain alerts are why I keep this installed."}[index]}
+		default:
+			continue
+		}
+		event.ID = core.NewIDAt(p.day)
+		event.Kind = core.KindReview
+		event.DedupeKey = "demo.review." + a.Name + p.date
+		event.Quantity = review.Rating
+		event.Payload, err = json.Marshal(review)
+		if err != nil {
+			return err
+		}
+		if err := d.ingest(ctx, pipe, event); err != nil {
+			return err
+		}
+	}
+	return nil
+}

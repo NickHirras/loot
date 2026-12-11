@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
+  import { scope } from './scope.svelte'
   import { brand } from './brand.svelte'
   import { loot } from './state.svelte'
   import StatTile from './StatTile.svelte'
@@ -395,6 +396,14 @@
       <p>{m.brand_empty_body()}</p>
     </div>
   {:else if totals}
+    {@const leader = [...accounts].sort((a,b)=>b.net_followers-a.net_followers)[0]}
+    {#if leader && leader.net_followers>0}
+      <div class="panel interpretation">
+        <strong>{m.fb_leader({source:sourceName(leader.source),gain:integer(leader.net_followers)})}</strong>
+        <p>{m.fb_followaction()}</p>
+        <a href={scope.link('#/plan?experiment='+encodeURIComponent(m.fb_content({source:sourceName(leader.source)}))+'&note='+encodeURIComponent(m.fb_followaction()))}>{m.fb_experiment()} →</a>
+      </div>
+    {/if}
     <div class="tiles">
       <StatTile
         label={m.brand_tile_followers()}
@@ -946,6 +955,7 @@
   }
 
   .chart-tabs {
+    flex-wrap: wrap;
     display: inline-flex;
     gap: 0.25rem;
     background: var(--bg);
@@ -1031,7 +1041,7 @@
 
   .split {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
     gap: 0.85rem;
   }
 
@@ -1406,4 +1416,8 @@
   .note.error {
     color: var(--cursed);
   }
+  .interpretation p {margin:.4rem 0; color:var(--text-dim)}
+  .interpretation a {color:var(--accent)}
+  .split > *, .goal-right, .audience-panel { min-width:0; overflow-wrap:anywhere }
+  .titles,.goal-right,.picker { flex-wrap:wrap }
 </style>

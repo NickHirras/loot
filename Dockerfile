@@ -16,7 +16,7 @@ COPY web/ ./
 RUN npm run build
 
 # ---------------------------------------------------------------- go build
-FROM golang:1.27-alpine AS go
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS go
 
 WORKDIR /src
 
@@ -32,9 +32,11 @@ COPY --from=web /src/web/dist ./web/dist
 # even when nobody mounts a volume — which is exactly how demo mode is run.
 RUN mkdir -p /data
 
+# BuildKit supplies the requested image architecture even on an amd64 runner.
+ARG TARGETARCH
 ARG VERSION=docker
 # modernc.org/sqlite is pure Go, so a static binary needs no cgo toolchain.
-RUN CGO_ENABLED=0 go build -trimpath \
+RUN GOOS=linux GOARCH=$TARGETARCH CGO_ENABLED=0 go build -trimpath \
     -ldflags "-s -w -X main.version=${VERSION}" \
     -o /out/loot ./cmd/loot
 

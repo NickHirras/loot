@@ -153,6 +153,10 @@ var areaHints = map[string]string{
 	"time":      "A short relative time, often a single letter beside a number (3d, 2h).",
 	"vault":     "The Vault tab: revenue, units, refunds and the charts over them.",
 	"road":      "The Road tab: the path from an ad to an install. What ads cost, how many people tapped, reached the page and went on to the store, per day and per ad, in plain words for someone new to advertising.",
+	"ask":       "Ask Loot. Preparing a prompt shows evidence locally. Sending to an optional AI model is separate. Keep MCP and model names intact.",
+	"radar":     "Radar. Market watchlist of public app listings, channels and ads. Preserve the literal Review: tag used to parse a pasted excerpt.",
+	"nav":       "Short navigation labels for the dashboard. Loot is the product name.",
+	"fb":        "Founder briefing, app performance, marketing and planning. Keep language simple. Pace is projected revenue if the current rate continues. UTC is the time zone.",
 	"brand":     "The Brand tab: personal-brand social metrics (followers, following, impressions, bookmarks, engagement rate, top/breakout posts, and platform monetization eligibility gates).",
 	"vessel":    "A ship's name on the globe, one per store. These are jokes; keep them jokes.",
 }

@@ -1,0 +1,451 @@
+.founder {
+  --violet: #c5b5ff;
+  --positive: #66e1b7;
+  --caution: #ffbd7a;
+  max-width: 1170px;
+  padding: 32px 28px 68px;
+  margin: auto;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.founder :is(.mast, .split, .stat, .disclose, .links) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.founder .mast {
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.founder .dates,
+.founder small {
+  font-size: 13px;
+  color: var(--text-dim);
+  display: block;
+  font-weight: 450;
+}
+.founder .mast span {
+  margin-inline: 5px;
+  color: #727695;
+}
+.founder .kicker {
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--violet);
+}
+.founder h2,
+.founder h3,
+.founder p {
+  margin: 0;
+}
+.founder h2 {
+  font-size: clamp(28px, 3.15vw, 43px);
+  font-weight: 680;
+  line-height: 1.14;
+  letter-spacing: -0.043em;
+  text-wrap: balance;
+}
+.founder h3 {
+  font-size: 20px;
+  font-weight: 620;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+}
+.founder p {
+  color: #b2bdd3;
+  line-height: 1.56;
+  margin-top: 10px;
+}
+.founder .hero {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  align-items: center;
+  gap: 40px;
+  padding: 32px 34px;
+  border: 1px solid #37334f;
+  border-radius: 19px;
+  background:
+    radial-gradient(ellipse at 0 0, #30245075, transparent 70%), linear-gradient(108deg, #181929, #131725);
+}
+.founder .hero > div:only-child {
+  grid-column: 1/-1;
+  max-width: 750px;
+}
+.founder .hero p {
+  max-width: 58ch;
+  font-size: 16px;
+  color: #c9cce1;
+  line-height: 1.58;
+  margin-top: 14px;
+}
+.founder a,
+.founder .plain {
+  color: var(--violet);
+  text-decoration: none;
+  font-weight: 550;
+}
+.founder a:hover,
+.founder .plain:hover {
+  color: white;
+}
+.founder .plain {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 13px;
+}
+.founder .links {
+  justify-content: flex-start;
+  gap: 10px 20px;
+  margin-top: 20px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.founder .main-link {
+  background: #c7b8ff;
+  border: 1px solid #d4ccff;
+  color: #1e1534;
+  border-radius: 9px;
+  padding: 9px 14px;
+  font-size: 14px;
+  font-weight: 660;
+}
+.founder .main-link:hover {
+  color: #231f38;
+  background: #e3dbff;
+}
+.founder .drivers {
+  min-width: 0;
+}
+.founder .drivers .kicker {
+  color: #aaaec7;
+  margin-bottom: 10px;
+}
+.founder .drivers a {
+  display: grid;
+  grid-template-columns: minmax(90px, 1.35fr) minmax(55px, 2fr) 82px;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 13px;
+  padding: 9px 0;
+}
+.founder .drivers a:hover span {
+  text-decoration: underline;
+}
+.founder .drivers b {
+  text-align: right;
+  color: var(--positive);
+}
+.founder .drivers .rail {
+  height: 100%;
+  min-height: 22px;
+  position: relative;
+}
+.founder .rail:before {
+  position: absolute;
+  left: 50%;
+  inset-block: -10px;
+  width: 1px;
+  background: #47465b;
+  content: '';
+}
+.founder .rail i {
+  position: absolute;
+  left: 50%;
+  height: 10px;
+  top: calc(50% - 5px);
+  background: var(--positive);
+  border-radius: 3px;
+}
+.founder .rail i.loss {
+  left: auto;
+  right: 50%;
+  background: var(--caution);
+}
+.founder .drivers b.down,
+.founder .down {
+  color: var(--caution);
+}
+.founder .weekly {
+  height: 110px;
+  display: flex;
+  align-items: end;
+  gap: 5px;
+  margin-top: 30px;
+}
+.founder .weekly div {
+  background: #645387;
+  flex: 1;
+  position: relative;
+  border-radius: 4px 4px 0 0;
+}
+.founder .weekly .recent {
+  background: #b99cfa;
+}
+.founder .weekly .negative {
+  background: var(--caution);
+}
+.founder .weekly small {
+  position: absolute;
+  bottom: 100%;
+  font-size: 10px;
+  width: 100%;
+  text-align: center;
+}
+.founder .weekly div:not(:last-child) small {
+  display: none;
+}
+.founder .method {
+  margin: 13px 0 22px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.founder summary {
+  cursor: pointer;
+}
+.founder .columns,
+.founder .products {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.founder .sheet {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: #121621f0;
+  padding: 24px 26px;
+  min-width: 0;
+}
+.founder .focus {
+  border-bottom: 1px solid var(--border);
+}
+.founder .disclose {
+  background: none;
+  border: none;
+  width: 100%;
+  padding: 18px 0;
+  text-align: left;
+  font-size: 16px;
+}
+.founder .disclose strong {
+  flex: 1;
+  font-weight: 600;
+}
+.founder .disclose:hover strong {
+  color: var(--violet);
+}
+.founder .num {
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  background: #312c49;
+  color: var(--violet);
+  font-size: 13px;
+  font-weight: 600;
+}
+.founder .num.warn {
+  background: #362a26;
+  color: var(--caution);
+}
+.founder .body {
+  padding: 0 16px 20px 40px;
+  font-size: 14px;
+}
+.founder .body p:first-child {
+  margin-top: -6px;
+}
+.founder .body .next {
+  color: var(--text);
+}
+.founder .body .links {
+  margin-top: 14px;
+}
+.founder .signal {
+  display: grid;
+  gap: 5px;
+  padding: 16px 18px;
+  background: #1d2033;
+  border-radius: 12px;
+  margin-top: 20px;
+  color: var(--text);
+}
+.founder .signal:hover {
+  background: #262940;
+}
+.founder .pace strong,
+.founder .figure {
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+.founder .figure {
+  margin-top: 15px;
+}
+.founder .stat {
+  padding: 15px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  color: var(--text);
+  font-weight: 500;
+}
+.founder .stat b {
+  text-align: right;
+  flex-shrink: 0;
+}
+.founder a.stat:hover {
+  color: var(--violet);
+}
+.founder .products,
+.founder .planning {
+  margin-top: 22px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+.founder .up {
+  color: var(--positive);
+}
+.founder .facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+.founder .facts div {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.founder .facts b {
+  display: block;
+  color: var(--text);
+  font-size: 18px;
+}
+.founder .usage {
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+  margin: 20px 0;
+  font-size: 14px;
+}
+.founder .log,
+.founder .input-panel {
+  margin-top: 22px;
+}
+.founder .entry {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.founder .entry .split {
+  margin-bottom: 6px;
+}
+.founder .entry p {
+  white-space: pre-line;
+}
+.founder progress {
+  width: 100%;
+  max-width: 400px;
+}
+.founder .planning .stat + small {
+  margin-top: 16px;
+}
+.founder form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-items: end;
+  margin-top: 20px;
+}
+.founder .full {
+  grid-column: 1/-1;
+}
+.founder label {
+  font-size: 14px;
+  color: var(--text-dim);
+}
+.founder label.slider {
+  display: block;
+  margin-top: 18px;
+}
+.founder .slider b {
+  float: right;
+  color: var(--violet);
+}
+.founder :is(input, select, textarea, progress) {
+  font: inherit;
+  accent-color: #baabf8;
+}
+.founder :is(input:not([type='checkbox']), textarea, select) {
+  width: 100%;
+  border: 1px solid #393e54;
+  background: #0c101a;
+  color: var(--text);
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 5px;
+}
+.founder .split select {
+  width: auto;
+  margin: 0;
+  font-size: 13px;
+}
+.founder .slider input {
+  padding-inline: 0;
+}
+@media (max-width: 900px) {
+  .founder {
+    padding: 24px 18px;
+  }
+  .founder .hero,
+  .founder .columns,
+  .founder .products {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .founder .hero {
+    gap: 24px;
+  }
+  .founder .sheet,
+  .founder .hero {
+    padding: 20px;
+  }
+  .founder form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .founder .body {
+    padding-left: 0;
+  }
+  .founder .links {
+    gap: 8px 14px;
+  }
+  .founder .plain,
+  .founder .links a {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .founder .drivers a {
+    padding: 7px 0;
+  }
+}
+@media (max-width: 450px) {
+  .founder {
+    padding: 16px 10px;
+  }
+  .founder .hero,
+  .founder .sheet {
+    padding: 16px;
+  }
+  .founder .drivers a {
+    grid-template-columns: 1.3fr 1fr 72px;
+    font-size: 12px;
+  }
+  .founder .hero p {
+    font-size: 15px;
+  }
+}

@@ -472,3 +472,11 @@ demo:
   pace: 1
   # How much history the first run seeds, in days.
   days: 120
+
+# Optional Ask Loot model. Leave disabled to prepare prompts locally.
+# Only enable after securing the dashboard. See docs/ai.md.
+ai:
+  provider: disabled
+  # provider: ollama
+  # base_url: http://127.0.0.1:11434
+  # model: your-installed-model

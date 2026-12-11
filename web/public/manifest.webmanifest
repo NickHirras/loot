@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Loot",
   "short_name": "Loot",
-  "description": "A gamified dashboard for indie app developers' cross-store metrics.",
+  "description": "Track your apps, audience, marketing and revenue in a self-hosted business briefing.",
   "lang": "en",
   "dir": "ltr",
   "start_url": "/",

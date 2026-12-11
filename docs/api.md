@@ -105,7 +105,7 @@ loot report --json
 
 ## 3. AI Agents via MCP (`loot mcp`)
 
-Loot ships a zero-dependency **Model Context Protocol (MCP)** stdio server inside the same `loot` binary. It is **read-only by default**, so you can safely connect any MCP-capable agent (Claude Code, Codex, Cursor, Claude Desktop, T3 Code, or custom agent runtimes) to pull live metrics and reports.
+Loot ships a zero-dependency **Model Context Protocol (MCP)** stdio server inside the same `loot` binary. It is **read-only by default**. A connected agent can still read private reports, notes and review text. Use a trusted client and keep tokens in its secret settings. For a narrower selection of evidence, try [Ask Loot](ai.md).
 
 ### Example MCP client config
 
@@ -141,6 +141,10 @@ Read-only tools (enabled by default):
 
 | Tool | Endpoint | What it provides |
 |---|---|---|
+| `loot_brief` | `GET /api/brief` | Changes, pace, data warnings and suggested checks |
+| `loot_plan` | `GET /api/plan` | Business context, goals, expenses, experiments and usage |
+| `loot_radar` | `GET /api/radar` | Watchlist, observations, notes and public signals |
+| `loot_social` | `GET /api/social` | Audience, posts and channel performance |
 | `loot_report` | `GET /api/report` | Combined overview: stats, revenue, scorecards, audience, ratings, funnel, alerts, source health |
 | `loot_vault` | `GET /api/vault/summary` | Settled revenue, units, refunds, daily series, breakdowns, active subscriptions, scorecards |
 | `loot_hearth` | `GET /api/hearth` | Audience per product & store (active/weekly vs all-time), GitHub downloads, settlements, fleet, era |
@@ -164,12 +168,17 @@ Pass `--allow-writes` (`"args": ["mcp", "--allow-writes"]`) and use a write toke
 
 ## 4. Direct HTTP JSON API reference
 
-Every read endpoint accepts `?app=<product>` to scope results to one canonical product (matching `apps:` in `loot.yaml`).
+Where listed, `?app=<product>` scopes a report to one canonical product (matching `apps:` in `loot.yaml`).
 
 ### Read endpoints
 
 | Endpoint | Query parameters | Notes |
 |---|---|---|
+| `GET /api/brief` | `app` | [Four-week business brief](brief.md), previous period, app contributions and alerts |
+| `GET /api/plan` | `app` | Timeline and latest 56 completed UTC days of aggregate product usage. Global context also appears in scoped results. |
+| `GET /api/radar` | `app` | [Watched targets](radar.md) with dated observations and public metric changes |
+| `GET /api/social` | `days=1..365` (default 30), `app` | Account and content performance through today |
+| `GET /api/ai/status` | — | Model availability, configured provider, host and model when enabled |
 | `GET /api/report` | `range=7d\|30d\|90d\|365d` (default `30d`), `reviews_range=30d\|90d\|1y\|all` (default `90d`), `funnel_days=1..90` (default `14`), `include_series=0\|1`, `app` | Single-call executive snapshot; omits daily series arrays by default for compact LLM context |
 | `GET /api/vault/summary` | `range=7d\|30d\|90d\|365d` (default `30d`), `app` | Settled ledger revenue, units, refunds, `prev_totals`, daily `series`, `by_source`, `by_app`, `by_country`, `subscriptions`, `realtime`, `scorecards` (always all-time, marked `window: "all_time"`, whatever `range` is; `free_purchases` is the no-charge part of `purchases`) |
 | `GET /api/hearth` | `app` | `audience` (per product & store, with `basis` and `superseded`), GitHub `downloads`, `countries`, `fleet`, `capital`, `era`, `recent` |
@@ -193,6 +202,14 @@ Every read endpoint accepts `?app=<product>` to scope results to one canonical p
 
 | Endpoint | Body | Purpose |
 |---|---|---|
+| `POST /api/plan` | `kind`, `title`, `day`, optional `app`, `note`, `outcome`, `done`, `amount`, `id` | Create or update a context, note, release, experiment, expense or goal. Expenses and goals require a positive amount in the display currency. |
+| `DELETE /api/plan/{id}` | — | Remove a plan entry |
+| `POST /api/usage` | `app`, `day`, `active`, `activated`, `cohort`, `retained`, optional `mrr` in the display `currency` | Replace one app's completed UTC day. The cohort started seven days earlier and retained users returned on this day. Omitting MRR clears that day’s MRR reading. |
+| `POST /api/radar` | `kind`, `url`, optional `app`, `name`, `role`, `country`, `metric` | Add an Apple listing or a manual target with a metric |
+| `POST /api/radar/{id}/observations` | `day`, `value` and/or `note` | Add a note or update a manual count |
+| `DELETE /api/radar/{id}` | — | Remove a target and its observations |
+| `POST /api/ai/prepare` | `question`, optional `plan`, `reviews`, `peer_reviews`, `radar` booleans | Build a [prompt preview](ai.md#http-workflow) for the optional `?app=` scope |
+| `POST /api/ai/ask` | Same body and scope plus preview `digest` | Request an answer from the configured model |
 | `POST /api/chest/open` | `{}`, `{"date":"YYYY-MM-DD"}`, or `{"all":true}` | Reveal the oldest, a specific, or all waiting chests |
 | `POST /api/quests` | `{"metric","target","window","app","source","title"}` | Create a custom goal (`window` is `"week"`, `"month"`, or `{"start":"YYYY-MM-DD","end":"YYYY-MM-DD"}`) |
 | `DELETE /api/quests/{id}` | — | Delete a custom quest |

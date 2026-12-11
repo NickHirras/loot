@@ -155,14 +155,24 @@ export function bossUnitLabel(unit: string): string {
 /** A navigation tab's name. */
 export function tabLabel(tab: Tab | string): string {
   switch (tab) {
+    case 'overview':
+      return m.nav_overview()
+    case 'apps':
+      return m.nav_apps()
+    case 'radar':
+      return m.nav_radar()
+    case 'plan':
+      return m.nav_plan()
+    case 'ask':
+      return m.nav_ask()
     case 'feed':
       return m.tab_feed()
     case 'vault':
-      return m.tab_vault()
+      return m.nav_money()
     case 'road':
-      return m.tab_road()
+      return m.nav_ads()
     case 'brand':
-      return m.tab_brand()
+      return m.nav_audience()
     case 'hearth':
       return m.tab_hearth()
     case 'reviews':

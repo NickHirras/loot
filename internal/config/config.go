@@ -71,6 +71,7 @@ type Config struct {
 	Funnel  Funnel  `yaml:"funnel"`
 	Auth    Auth    `yaml:"auth"`
 	API     API     `yaml:"api"`
+	AI      AI      `yaml:"ai"`
 	Sources Sources `yaml:"sources"`
 	Dev     Dev     `yaml:"dev"`
 	Demo    Demo    `yaml:"demo"`
@@ -1200,6 +1201,9 @@ func Load(path string, explicit bool) (Config, error) {
 	}
 
 	applyEnv(&cfg)
+	if err := cfg.AI.normalize(); err != nil {
+		return cfg, err
+	}
 
 	if cfg.Listen == "" {
 		cfg.Listen = ":8080"
@@ -1415,6 +1419,7 @@ func Load(path string, explicit bool) (Config, error) {
 }
 
 func applyEnv(cfg *Config) {
+	cfg.AI.applyEnv()
 	if v := os.Getenv("LOOT_LISTEN"); v != "" {
 		cfg.Listen = v
 	}
