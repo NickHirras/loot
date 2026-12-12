@@ -1,3 +1,4 @@
+import type { Change } from './market'
 import type { Business } from './brief'
 
 export type Kind = 'context' | 'goal' | 'expense' | 'experiment' | 'release' | 'note'
@@ -37,6 +38,11 @@ export interface Plan {
   usage: Usage[]
 }
 export interface Watch {
+  id: string
+  app: string
+  country: string
+  kind: string
+  changes?: Change[]
   name: string
   metric: string
   signal: string

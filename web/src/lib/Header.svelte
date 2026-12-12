@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
+  import { getJSON } from './api'
   import ChestIcon from './ChestIcon.svelte'
   import { TABS, router } from './route.svelte'
   import ScopeSelect from './ScopeSelect.svelte'
@@ -10,6 +12,34 @@
   import { rarityLabel, tabLabel } from './labels'
   import { m } from '../paraglide/messages'
 
+  let unread = $state(0)
+  let pending = $state(0)
+  onMount(() => {
+    let reads = 0, proposals = 0
+    function refresh() {
+      if (document.hidden) return
+      const request = ++reads, queued = ++proposals
+      void getJSON<{ unread: number }>('/api/inbox?summary=1')
+        .then((data) => { if (reads === request) unread = data.unread }).catch(() => {})
+      void getJSON<{ pending: number }>('/api/proposals?summary=1')
+        .then((data) => { if (proposals === queued) pending = data.pending }).catch(() => {})
+    }
+    function changed(e: Event) {
+      // Don't let a slower summary overwrite a newer local decision.
+      const v = (e as CustomEvent).detail
+      if (typeof v.unread === 'number') { ++reads; unread = v.unread }
+      if (typeof v.pending === 'number') { ++proposals; pending = v.pending }
+    }
+    refresh()
+    const timer = setInterval(refresh, 60000)
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('loot:inbox', changed)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('loot:inbox', changed)
+    }
+  })
   const xp = $derived(loot.stats?.total_xp ?? 0)
   const totalDrops = $derived(loot.stats?.total_drops ?? 0)
   const countries = $derived(loot.stats?.countries_count ?? 0)
@@ -194,6 +224,14 @@
       {/each}
     </ul>
 
+    {:else}
+      <a class="inbox" href={scope.link('#/inbox')} aria-current={router.tab === 'inbox' ? 'page' : undefined}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M3 17h18l-2.5-4V9a6.5 6.5 0 1 0-13 0v4zM9 20a4 4 0 0 0 6 0" />
+        </svg>
+        {m.nav_inbox()}
+        {#if unread + pending > 0}<b>{integer(unread + pending)}</b>{/if}
+      </a>
     {/if}
     <div class="sources-box" bind:this={sourcesEl}>
       <button
@@ -857,6 +895,9 @@
   .tab.ask { color:#c4b5fd }
   .more-button { background:transparent }
   .extras { display:flex; flex-wrap:wrap; gap:.5rem; justify-content:center; padding:.6rem 1rem; border-top:1px solid var(--border-soft) }
+  .inbox { display: inline-flex; gap: .35rem; align-items: center; color: var(--text-dim); font-size: .82rem; padding-block: .25rem; text-decoration: none; }
+  .inbox:hover, .inbox[aria-current] { color: var(--text); }
+  .inbox b { color: var(--accent); background: color-mix(in oklab, var(--accent) 10%, transparent); font-size: .75rem; padding: .08rem .36rem; border-radius: 1rem; }
   .stats.quiet {display:flex; justify-content:flex-end; padding:0 1.2rem .2rem}
   .quiet .sources-toggle { padding:0 .2rem; min-height:22px; background:none; border:none; font-size:.72rem }
   .quiet .sources-box { max-width:100% }
@@ -869,5 +910,14 @@
   @media(max-width:1200px) {
     .tabs {mask-image:none; -webkit-mask-image:none}
     .extras .tab {min-height:44px}
+  }
+  @media (max-width: 600px) {
+    .bar {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+    .scope-slot { justify-self: end; max-width: 100%; }
+    .tabs { grid-column: 1 / -1; min-width: 0; }
+    .brand:has(.demo) .gem { display: none; }
   }
 </style>

@@ -13,7 +13,7 @@ import (
 )
 
 // askModel only transmits text to an operator-chosen endpoint. No tool calls,
-// previous conversations, server credentials or executable responses.
+// hidden conversation state, server credentials or executable responses.
 func askModel(ctx context.Context, c config.AI, prompt string) (string, error) {
 	secret, err := config.Secret(c.APIKey, c.APIKeyPath)
 	if err != nil {

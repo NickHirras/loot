@@ -39,10 +39,10 @@ func TestRadarListingBoundary(t *testing.T) {
 		if r.URL.String() != "https://itunes.apple.com/lookup?country=fr&entity=software&id=314" {
 			t.Errorf("unexpected lookup %s", r.URL)
 		}
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"results":[{"trackId":314,"trackName":"Blue Rocket","userRatingCount":0,"version":"1.9","formattedPrice":"Free"}]}`))}, nil
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"results":[{"trackId":314,"trackName":"Blue Rocket","description":"Fly  today","primaryGenreId":6007,"primaryGenreName":"Productivity","userRatingCount":0,"version":"1.9","formattedPrice":"Free"}]}`))}, nil
 	})}
 	name, p, err := radarLookup(t.Context(), cl, &peer)
-	if err != nil || name != "Blue Rocket" || p.Rating != nil || p.Value == nil || *p.Value != 0 || p.Version != "1.9" || p.Price != "Free" {
+	if err != nil || name != "Blue Rocket" || p.Title != name || p.GenreID != "6007" || p.Genre != "Productivity" || p.Positioning != "Fly today" || p.Rating != nil || p.Value == nil || *p.Value != 0 || p.Version != "1.9" || p.Price != "Free" {
 		t.Fatalf("observation %v %+v, %v", name, p, err)
 	}
 }
@@ -137,7 +137,7 @@ func TestRadarPollNoDuplicate(t *testing.T) {
 	if err := s.Store.AddRadar(t.Context(), item); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Store.RecordRadar(t.Context(), item.ID, store.RadarPoint{Day: time.Now().UTC().Format(time.DateOnly), Note: "First note"}); err != nil {
+	if err := s.Store.RecordRadar(t.Context(), item.ID, store.RadarPoint{Day: time.Now().UTC().Format(time.DateOnly), Price: "Free", Note: "First note"}); err != nil {
 		t.Fatal(err)
 	}
 	calls := 0
@@ -149,7 +149,7 @@ func TestRadarPollNoDuplicate(t *testing.T) {
 		t.Fatal(err)
 	}
 	ret, err := s.Store.Radar(t.Context(), "")
-	if err != nil || len(ret) != 1 || len(ret[0].History) != 1 || ret[0].History[0].Note != "First note" || *ret[0].History[0].Value != 25 {
+	if err != nil || len(ret) != 1 || len(ret[0].History) != 1 || ret[0].History[0].Note != "First note" || ret[0].History[0].Title != "B" || ret[0].History[0].Value == nil || *ret[0].History[0].Value != 25 {
 		t.Fatalf("snapshot %#v, %v", ret, err)
 	}
 	if err := s.pollRadar(t.Context(), client); err != nil || calls != 1 {
@@ -261,5 +261,60 @@ func TestRadarStorefrontCorrection(t *testing.T) {
 	next := items[0]
 	if next.ID == old.ID || next.Name != "Notebook" || next.Role != "own" || next.URL != other.URL || next.Country != "US" || len(next.History) != 1 || next.History[0].Note != "" || next.History[0].Value == nil || *next.History[0].Value != 42 {
 		t.Fatal("wrong history", next)
+	}
+}
+
+func TestRadarListingObservations(t *testing.T) {
+	s := radarTestServer(t, false)
+	ctx := t.Context()
+	target, err := (radarInput{URL: "https://apps.apple.com/ca/app/id456", Name: "My alias", App: "Journal"}).target()
+	if err != nil {
+		t.Fatal(err)
+	}
+	target.History = []store.RadarPoint{
+		{Day: "2026-07-01", Title: "Old name", Version: "1", Price: "Free", Positioning: "Keep ideas", GenreID: "6007", Genre: "Productivity"},
+		{Day: "2026-07-02", Note: "local note", Version: "1"},
+		{Day: "2026-07-03", Title: "New name", Version: "2", Price: "$2", Positioning: "Write daily", GenreID: "6012", Genre: "Lifestyle"},
+	}
+	if err := s.Store.AddRadar(ctx, target); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Store.RecordRadar(ctx, target.ID, store.RadarPoint{Day: "2026-07-03", Note: "more notes"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Store.Radar(ctx, "Journal")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("read: %v %+v", err, got)
+	}
+	w := got[0]
+	if w.Name != "My alias" || w.Listing == nil || w.Listing.Title != "New name" || w.History[2].GenreID != "6012" || len(w.Changes) != 5 {
+		t.Fatalf("listing changes %+v", w)
+	}
+	for _, c := range w.Changes {
+		previous := "2026-07-01"
+		if c.Field == "version" {
+			previous = "2026-07-02"
+		}
+		if c.Day != "2026-07-03" || c.PreviousDay != previous || c.Before == "" || c.After == "" {
+			t.Fatalf("bad comparison %+v", c)
+		}
+	}
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/api/radar?summary=1", nil))
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), "local note") || strings.Contains(rec.Body.String(), "Keep ideas") || !strings.Contains(rec.Body.String(), "My alias") {
+		t.Fatalf("summary %s", rec.Body)
+	}
+}
+
+func TestRadarPublicCopy(t *testing.T) {
+	if got := listingText("  Save\n   time "); got != "Save time" {
+		t.Fatal(got)
+	}
+	if got := listingText(strings.Repeat("界", 241)); got != strings.Repeat("界", 240)+"…" {
+		t.Fatal("unsafe truncation")
+	}
+	sample := strings.Replace(playSample, `"name":"Notes"`, `"name":"Notes","description":"My   notes"`, 1)
+	if _, p, err := parsePlayListing(strings.NewReader(sample), "org.test.notes"); err != nil || p.Title != "Notes" || p.Positioning != "My notes" {
+		t.Fatalf("%+v %v", p, err)
 	}
 }

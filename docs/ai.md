@@ -14,6 +14,31 @@ outbound model calls.
 4. Choose **Copy for my agent** and paste the prompt into a trusted client.
    On a browser that blocks clipboard access, select the text and copy it
    manually.
+5. To continue here, choose **Paste agent response**, paste the reply and
+   select **Continue with this response**. Write your own follow-up or use
+   **Make it concrete** to turn the suggestion into a test. Preview the next
+   prompt before sharing it.
+
+## Get advice that fits your business
+
+In Plan, add business context such as your target customer, available time,
+budget and constraints. Use **All apps** for company-wide context and a
+single app for its product strategy. Ask Loot can use those entries, open
+revenue goals, experiments, notes and measured results when you select Plan.
+For example, **I have 30 minutes** asks for one action that costs nothing and
+a way to check the result. The preset selects Plan and you can uncheck it
+before previewing. Links from elsewhere in Loot only prefill a question.
+
+**Grow my audience** uses the available follower and impression totals.
+**Market changes** includes public ratings and recurring Apple review
+topics from Radar. **Check the evidence** asks the model to challenge
+the weakest part of its previous answer against the current reports.
+
+Choose **Draft experiment** on a response to edit its first line and an
+excerpt of up to 2,000 characters. **Open in Plan** passes your edited text
+through a URL fragment. Remove sensitive information before opening the link.
+Plan lets you choose a metric and date before saving anything. Leaving
+Ask Loot clears the conversation, including when opening Plan.
 
 For ongoing access, connect a client using [Loot’s read-only MCP server](api.md#3-ai-agents-via-mcp-loot-mcp).
 Start with `loot_brief` for the summary. Ask for `loot_plan` to factor in goals
@@ -72,26 +97,34 @@ inline key.
 - The environment overrides YAML via `LOOT_AI_PROVIDER`, `LOOT_AI_MODEL`,
   `LOOT_AI_BASE_URL`, `LOOT_AI_API_KEY`, `LOOT_AI_API_KEY_PATH` and
   `LOOT_AI_ALLOW_REMOTE`. Set the provider to `disabled` to turn inference off.
-- Only **Send** contacts a model. Answers are displayed as plain text. Loot
-  stores no chat history, grants the model no tools and never executes its
-  suggestions. A model can still misunderstand the evidence or follow a
-  malicious review. Verify its claims before acting.
+- Only **Send** contacts the configured model. Answers are displayed as plain
+  text. Ask Loot grants the model no tools and never executes its suggestions.
+  A model can still misunderstand the evidence or follow a malicious review.
+  Verify its claims before acting.
+- The last three exchanges stay in the current Ask Loot page's memory.
+  Changing the selected app or evidence options, using **Start over**, leaving
+  the page or reloading clears them. Each follow-up preview sends those
+  questions and up to 2,400 characters of each response to the Loot server,
+  which reloads the evidence and returns the prompt for review. Loot does not
+  persist conversation history. The agent or provider may keep its own copy.
 
 ## Evidence and limits
 
-Every prompt includes the selected [brief](brief.md) and its warnings. Text
-and data from other reports are optional.
+Every prompt includes the selected [brief](brief.md), its warnings, and
+aggregate outcomes and coverage from the last complete Monday–Sunday UTC
+week. The brief's rolling dates may differ. Additional evidence is optional.
 
 | Selection | What is included |
 | --- | --- |
-| Plan | Up to 3 business context entries first, then recent entries up to 10 total. Global context is available within app scopes. |
-| Radar | Public metric changes and freshness for up to 12 targets, excluding saved URLs and notes |
+| Plan | Up to 10 entries, prioritizing company and product context, open goals, experiments and recent notes. Includes the selected entries' seven-day comparisons, coverage, overlap warnings and weekly priorities. |
+| Radar | Public metric changes and freshness for up to 12 targets, plus up to four recurring review topics with counts. Saved URLs and notes are omitted. |
 | Reviews | Up to 12 recent review excerpts from the last 90 days across stores in the selected scope |
 | Competitor reviews (API only) | Up to 12 lines explicitly tagged `Review:` on competitor targets in [Radar](radar.md) |
 
-Choose **Market changes** to analyze public ratings trends. Apple lookups
-provide ratings. They do not collect written competitor reviews. The HTTP API still supports
-`peer_reviews` for previously saved or externally supplied excerpts. Their
+[Radar's review analysis](market-reviews.md) counts mentions locally in
+recent public reviews. The prompt includes aggregate counts only. The HTTP
+API separately supports `peer_reviews` for previously saved or externally
+supplied excerpts. Their
 observation dates can differ from publication dates.
 
 Review excerpts are limited to 360 characters each. The review author, device,
@@ -115,11 +148,26 @@ Content-Type: application/json
 
 Inspect `prompt` and repeat the same JSON at `POST /api/ai/ask?app=Example`
 with the returned `digest` field added. A successful response contains
-`answer`. If any evidence or provider setting covered by the digest changes,
-Loot returns 409 and requires a fresh preview.
+`answer`. The digest covers the provider, model, evidence, question and
+prior exchanges. A mismatch returns 409 and requires a fresh preview.
 
-Questions are limited to 1,500 characters. If the evidence is too large (413),
-narrow the app scope or deselect sources. There is one inference slot per
+For a follow-up, include the earlier exchanges in chronological order in
+both requests, then use the new digest. API clients should clear their
+history whenever the product or sharing preferences change.
+
+```json
+{
+  "question": "Which number should I check first?",
+  "history": [
+    { "question": "How do I check this price change?", "answer": "Compare paid units and refunds." }
+  ]
+}
+```
+
+Questions are limited to 1,500 characters. Optional `history` accepts up to
+three question and answer pairs. Each answer is limited to 2,400 characters.
+If the evidence is too large (413), narrow the app scope, deselect sources
+or start over. There is one inference slot per
 server and a two-minute timeout. A 429 means another request is running.
 For a 502 check the model name, server address, available model context and
 credentials. Provider errors are withheld because they can contain private data.

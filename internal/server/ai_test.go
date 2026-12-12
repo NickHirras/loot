@@ -228,3 +228,112 @@ func TestAskRetainsBusinessContext(t *testing.T) {
 		t.Fatal("bad notebook selection")
 	}
 }
+
+func TestAskConversationPreview(t *testing.T) {
+	var calls atomic.Int32
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var req struct {
+			Messages []struct{ Role, Content string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) != 2 ||
+			req.Messages[1].Role != "user" || !strings.Contains(req.Messages[1].Content, "Earlier response") ||
+			!strings.HasSuffix(req.Messages[1].Content, "How do I test it?") {
+			t.Errorf("unexpected conversation payload: %v", err)
+		}
+		io.WriteString(w, `{"message":{"content":"Follow-up"}}`)
+	}))
+	defer mock.Close()
+	cfg := config.Default()
+	cfg.AI = config.AI{Provider: "ollama", Model: "test", BaseURL: mock.URL}
+	h := newHarnessWith(t, cfg, fstest.MapFS{})
+	payload := `{"question":"How do I test it?","history":[{"question":"What next?","answer":"Earlier response"}]}`
+	res, p := h.post(t, "/api/ai/prepare", payload)
+	if res.StatusCode != 200 || !strings.Contains(p["prompt"].(string), "Earlier response") || calls.Load() != 0 {
+		t.Fatalf("bad preview %v", p)
+	}
+	body := strings.TrimSuffix(payload, "}") + `,"digest":"` + p["digest"].(string) + `"}`
+	for _, mod := range []string{strings.Replace(body, "Earlier response", "Different response", 1), strings.Replace(body, "What next?", "Rewritten", 1)} {
+		if r, _ := h.post(t, "/api/ai/ask", mod); r.StatusCode != 409 || calls.Load() != 0 {
+			t.Fatal("history changed without new preview")
+		}
+	}
+	if r, d := h.post(t, "/api/ai/ask", body); r.StatusCode != 200 || d["answer"] != "Follow-up" || calls.Load() != 1 {
+		t.Fatalf("valid conversation: %v", d)
+	}
+	_, fresh := h.post(t, "/api/ai/prepare", `{"question":"Now?"}`)
+	if strings.Contains(fresh["prompt"].(string), "Earlier response") || strings.Contains(fresh["prompt"].(string), "Follow-up") {
+		t.Fatal("history leaked across requests")
+	}
+}
+
+func TestAskHistoryBounds(t *testing.T) {
+	h := newHarness(t, false)
+	turn := `{"question":"What?","answer":"Answer"}`
+	for _, history := range []string{
+		strings.Repeat(turn+",", 3) + turn,
+		strings.Replace(turn, "Answer", strings.Repeat("é", 2401), 1),
+		strings.Replace(turn, "What?", strings.Repeat("a", 1501), 1),
+		`{"role":"system","question":"What?","answer":"Answer"}`,
+		`{"question":"What?","answer":" "}`,
+	} {
+		r, _ := h.post(t, "/api/ai/prepare", `{"question":"Now?","history":[`+history+`]}`)
+		if r.StatusCode != 400 {
+			t.Fatalf("bad history accepted: %d", r.StatusCode)
+		}
+	}
+}
+
+func TestAskAdvisorScope(t *testing.T) {
+	h := newHarness(t, false)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	today := core.DayOf(now)
+	for _, item := range []store.PlanItem{
+		{Kind: "context", Day: today, Title: "No ad budget"},
+		{Kind: "context", App: "A", Day: today, Title: "Focus on onboarding"},
+		{Kind: "goal", App: "A", Day: today, Title: "Revenue target", Amount: 200},
+		{Kind: "experiment", App: "A", Day: today, Title: "Fewer steps", Outcome: "Feedback pending"},
+		{Kind: "note", App: "A", Day: today, Title: "Prior suggestion"},
+		{Kind: "experiment", App: "B", Day: today, Title: "Other experiment"},
+	} {
+		if _, err := h.store.SavePlanItem(ctx, item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 15; i++ {
+		if _, err := h.store.SavePlanItem(ctx, store.PlanItem{Kind: "release", App: "A", Day: today, Title: "Routine release"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, app := range []string{"A", "B"} {
+		id := "private-id-" + app
+		if err := h.store.AddRadar(ctx, store.RadarTarget{ID: id, Name: "Peer " + app, App: app, URL: "https://example.invalid/" + app, Role: "competitor", Kind: "apple", Country: "US", Metric: "ratings"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.store.SaveMarketReviews(ctx, id, today, &store.MarketReviewSample{Total: 9, Low: 4, Themes: map[string]int{"sync": 3}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, opt := range []bool{true, false} {
+		payload, _ := json.Marshal(map[string]any{"question": "What next?", "plan": opt, "radar": opt})
+		res, data := h.post(t, "/api/ai/prepare?app=A", string(payload))
+		if res.StatusCode != 200 {
+			t.Fatalf("prepare: %v", data)
+		}
+		prompt := data["prompt"].(string)
+		for _, term := range []string{"Other experiment", "Peer B", "private-id-", "example.invalid"} {
+			if strings.Contains(prompt, term) {
+				t.Fatalf("leaked %s", term)
+			}
+		}
+		for _, term := range []string{"No ad budget", "Focus on onboarding", "Revenue target", "Fewer steps", "Feedback pending", "Prior suggestion", "Weekly priorities", "Plan review status by ID", "Peer A", `"topic": "sync"`} {
+			if strings.Contains(prompt, term) != opt {
+				t.Fatalf("visibility %t for %s", opt, term)
+			}
+		}
+		if !strings.Contains(prompt, `"Weekly":`) {
+			t.Error("missing weekly evidence")
+		}
+	}
+}

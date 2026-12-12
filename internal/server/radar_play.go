@@ -95,10 +95,10 @@ func parsePlayListing(r io.Reader, id string) (string, store.RadarPoint, error) 
 			continue
 		}
 		var a struct {
-			Type            string `json:"@type"`
-			Name, URL       string
-			AggregateRating struct{ RatingCount, RatingValue json.Number }
-			Offers          []struct {
+			Type                   string `json:"@type"`
+			Name, URL, Description string
+			AggregateRating        struct{ RatingCount, RatingValue json.Number }
+			Offers                 []struct {
 				Price         json.Number
 				PriceCurrency string
 			}
@@ -128,7 +128,8 @@ func parsePlayListing(r io.Reader, id string) (string, store.RadarPoint, error) 
 			}
 		}
 		if p.Value != nil || p.Rating != nil || p.Price != "" {
-			return strings.TrimSpace(a.Name), p, nil
+			p.Title, p.Positioning = strings.TrimSpace(a.Name), listingText(a.Description)
+			return p.Title, p, nil
 		}
 	}
 	return "", store.RadarPoint{}, errors.New("Google Play listing data unavailable in this storefront")

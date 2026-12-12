@@ -364,4 +364,27 @@ ALTER TABLE usage_days ADD COLUMN currency TEXT NOT NULL DEFAULT '';
 		Name: "0014_experiment_metric",
 		SQL:  `ALTER TABLE plan_items ADD COLUMN metric TEXT NOT NULL DEFAULT '';`,
 	},
+	{
+		Name: "0015_radar_listing",
+		SQL: `
+ALTER TABLE radar_points ADD COLUMN title TEXT NOT NULL DEFAULT '';
+ALTER TABLE radar_points ADD COLUMN positioning TEXT NOT NULL DEFAULT '';
+ALTER TABLE radar_points ADD COLUMN genre_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE radar_points ADD COLUMN genre TEXT NOT NULL DEFAULT '';
+`,
+	},
+	{
+		Name: "0016_discovery",
+		SQL:  discoveryMigration,
+	},
+	{
+		Name: "0017_market_reviews",
+		SQL:  marketReviewsMigration,
+	},
+	{
+		Name: "0018_market_ads",
+		SQL:  marketAdsMigration,
+	},
+	{Name: "0019_notifications", SQL: notificationsMigration},
+	{Name: "0020_proposals", SQL: proposalsMigration},
 }

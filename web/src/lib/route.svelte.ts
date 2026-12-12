@@ -12,6 +12,8 @@ export const TABS = [
   { id: 'radar', hash: '#/radar' },
   { id: 'plan', hash: '#/plan' },
   { id: 'ask', hash: '#/ask' },
+  { id: 'weekly', hash: '#/weekly' },
+  { id: 'inbox', hash: '#/inbox' },
   { id: 'feed', hash: '#/feed' },
   { id: 'vault', hash: '#/vault' },
   { id: 'road', hash: '#/road' },

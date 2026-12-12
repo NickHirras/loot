@@ -66,16 +66,30 @@ async function shot(name) {
 
 // These views use only the isolated demo. A short run refreshes the README.
 await page.setViewportSize({width:1400,height:1040})
-for(const name of ['overview', 'apps', 'radar', 'plan', 'ask', 'road', 'brand']) {
+for(const name of ['overview', 'apps', 'radar', 'plan', 'ask', 'road', 'brand', 'weekly', 'inbox']) {
   await go(name==='overview'?'#/':name==='apps'?'#/apps?app=Lumen+Notes':'#/'+name, 1100)
   if (name==='overview') await page.locator('.hero h2').waitFor()
-  if (name==='ask') await page.getByRole('button',{name:'Morning brief',exact:true}).click()
+  if (name==='weekly') await page.locator('main .priority').waitFor()
+  if (name==='inbox') await page.getByRole('button',{name:'Review proposal'}).waitFor()
+  if (name==='ask') await page.getByRole('button',{name:'I have 30 minutes',exact:true}).click()
   if (name==='road') await page.locator('.decisions .judgment').first().waitFor()
   if (name==='plan') await page.locator('.estimates').waitFor()
-  if (name==='radar') await page.locator('article', {hasText:'Sunbeam Journal'}).getByRole('button', {name:/Details/}).click()
+  if (name==='radar') {
+    await page.setViewportSize({width:1400,height:1110})
+    await page.locator('main .candidate').waitFor()
+    await page.getByText('Draft experiment').first().waitFor()
+  }
   if (name==='apps') await page.locator('.engagement article').first().waitFor()
   await shot(name)
   if (name === 'radar') {
+    await page.setViewportSize({width:1400,height:1040})
+    await page.locator('main .candidate').click()
+    await page.locator('.discovery .reading', {hasText: 'Daybreak Diary'}).waitFor()
+    await shot('discovery')
+    await page.locator('main nav a', {hasText: 'Listing changes'}).click()
+    await page.getByText('Build a daily writing habit.').waitFor()
+    await page.getByRole('button', {name:/Details/}).first().click()
+    await page.locator('article .copy').waitFor()
     await page.goto(BASE + '/#/radar?app=Lumen+Notes')
     await page.locator('header .trigger', {hasText:'Lumen Notes'}).waitFor()
     const peer = page.locator('article', {hasText:'Sunbeam Journal'})
@@ -87,6 +101,18 @@ for(const name of ['overview', 'apps', 'radar', 'plan', 'ask', 'road', 'brand'])
       throw new Error('Editing a watch changed the dashboard filter')
     }
     await peer.getByRole('button', {name:'Cancel', exact:true}).click()
+    await page.locator('main nav a', {hasText: 'Ads'}).click()
+    await page.getByText('Make time for two lines').waitFor()
+    await page.locator('main nav a', {hasText: 'Review themes'}).click()
+    await page.getByText('Draft experiment').first().waitFor()
+    await shot('market-reviews')
+    await page.getByText('Draft experiment').first().click()
+    await page.locator('.log form').waitFor()
+    if (!page.url().endsWith('#/plan?app=Lumen+Notes') ||
+        await page.locator('.log form select').nth(1).inputValue() !== 'active' ||
+        !(await page.locator('.log form textarea').first().inputValue()).includes('Sunbeam Journal')) {
+      throw new Error('Review idea lost its product, evidence or success metric')
+    }
   }
   if (name === 'overview') {
     // A link can change both page and scope. Test without a reload so a

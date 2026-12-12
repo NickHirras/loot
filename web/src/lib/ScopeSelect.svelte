@@ -270,4 +270,10 @@
     height: 1px;
     background: var(--border-soft);
   }
+  @media (max-width: 600px) {
+    .trigger { max-width: 100%; }
+    /* Center the menu in the header, independent of the action buttons. */
+    .scope { position: static; }
+    .menu { left: 50%; right: auto; transform: translateX(-50%); top: auto; width: 100%; }
+  }
 </style>

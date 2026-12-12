@@ -143,7 +143,8 @@ Read-only tools (enabled by default):
 |---|---|---|
 | `loot_brief` | `GET /api/brief` | Changes, pace, data warnings and suggested checks |
 | `loot_plan` | `GET /api/plan` | Business context, goals, expenses, experiments and usage |
-| `loot_radar` | `GET /api/radar` | Watchlist, observations, notes and public signals |
+| `loot_weekly` | `GET /api/weekly` | Weekly review including goals, priorities and private context |
+| `loot_radar` | `GET /api/radar` | Watchlist by default. Pass `view` as `discovery`, `reviews` or `ads` for public market research |
 | `loot_social` | `GET /api/social` | Audience, posts and channel performance |
 | `loot_report` | `GET /api/report` | Combined overview: stats, revenue, scorecards, audience, ratings, funnel, alerts, source health |
 | `loot_vault` | `GET /api/vault/summary` | Settled revenue, units, refunds, daily series, breakdowns, active subscriptions, scorecards |
@@ -162,6 +163,16 @@ Read-only tools (enabled by default):
 | `loot_apps` | `GET /api/apps` | Canonical product mappings and unmapped source apps |
 | `loot_chests` | `GET /api/chest` | Waiting unopened daily chests |
 
+### Experiment proposals
+
+Run `loot mcp --allow-proposals` to expose `loot_propose_experiment`. A proposal needs a `title`, a `note` explaining the evidence and a `metric` of `revenue`, `units`, `refunds` or `active`. Set `app` for a specific product. Daily activity requires a product. Up to 50 proposals can wait for review.
+
+Choose **Inbox → Review proposal** and read the evidence. Approve only when ready to start measuring, or dismiss the idea. Approval creates one experiment dated today in UTC. It cannot make the product change for you. A repeated decision returns HTTP 409.
+
+The flag grants access to the proposal tool only, independently of `--allow-writes`. A protected server requires a write token for submission and a signed-in website session for decisions. Keep that token in the trusted MCP host. The raw token itself permits other API writes. An open server relies on your network boundary. Protect it before sharing access.
+
+### Other actions
+
 Pass `--allow-writes` (`"args": ["mcp", "--allow-writes"]`) and use a write token if you also want to expose action tools: `loot_chest_open`, `loot_quest_create`, `loot_mystery_solve`, and `loot_boss_slay`.
 
 ---
@@ -179,7 +190,13 @@ Where listed, `?app=<product>` scopes a report to one canonical product (matchin
 | `GET /api/subscription-health` | `app` | [Recurring revenue, trials, churn and renewal risk](subscription-health.md) |
 | `GET /api/acquisition` | `app`, `days` | [First-time payers by ad or post](acquisition.md) |
 | `GET /api/plan` | `app` | Automatic decision reviews, completed comparisons, timeline and latest 56 completed UTC days of aggregate product usage. Global context also appears in scoped results. |
-| `GET /api/radar` | `app` | [Watched targets](radar.md) with dated observations and public metric changes |
+| `GET /api/weekly` | `app` | [Last completed week](weekly.md), coverage, progress and priorities |
+| `GET /api/inbox` | `summary=1` | [Shared messages and settings](notifications.md) or just the unread count |
+| `GET /api/proposals` | `summary=1` | Pending experiment proposals or just their count |
+| `GET /api/radar/discovery` | `app` | Apple search and category samples |
+| `GET /api/radar/reviews` | `app` | Apple review counts and suggested tests |
+| `GET /api/radar/ads` | `app` | Optional ad samples and collection status |
+| `GET /api/radar` | `app`, `summary=1` | [Watched targets](radar.md) with dated observations and public metric changes |
 | `GET /api/social` | `days=1..365` (default 30), `app` | Account and content performance through today |
 | `GET /api/ai/status` | — | Model availability, configured provider, host and model when enabled |
 | `GET /api/report` | `range=7d\|30d\|90d\|365d` (default `30d`), `reviews_range=30d\|90d\|1y\|all` (default `90d`), `funnel_days=1..90` (default `14`), `include_series=0\|1`, `app` | Single-call executive snapshot; omits daily series arrays by default for compact LLM context |
@@ -209,11 +226,15 @@ Where listed, `?app=<product>` scopes a report to one canonical product (matchin
 | `DELETE /api/plan/{id}` | — | Remove a plan entry |
 | `POST /api/acquisition` | `app`, `day`, `source`, `channel`, `asset_id`, `payers`, optional `title` | Replace one daily [first-payment cohort](acquisition.md) |
 | `POST /api/usage` | `app`, `day`, `active`, `activated`, `cohort`, `retained`, optional [`engagement`](product-health.md) and `mrr` in the display `currency` | Replace one app's completed UTC day. The cohort started seven days earlier and retained users returned on this day. Omitting MRR clears that day’s MRR reading. |
+| `POST /api/inbox/settings` | `time`, `zone`, `weekday`, `daily`, `weekly`, `health`, `radar`, `webhook` | Replace settings from the website. Sunday is day zero |
+| `POST /api/inbox/read` | `id`, `read` | Mark a message, or use `through` instead of `id` to mark a batch read |
+| `POST /api/proposals` | `title`, `note`, `metric`, optional `app` | Queue a proposed experiment |
+| `POST /api/proposals/{id}` | `decision` | Website only, `approve` or `dismiss` |
 | `POST /api/radar` | `url`, optional `kind`, `app`, `name`, `role`, `country`, `metric` | Add an Apple App Store or Google Play listing, or an external feed |
 | `POST /api/radar/{id}/observations` | `day`, `value` and/or `note` | Add a note or update a manual count |
 | `POST /api/radar/{id}` | `name`, `app`, `role` | Edit metadata without losing observations. A [confirmed listing replacement](radar.md) starts fresh |
 | `DELETE /api/radar/{id}` | — | Remove a target and its observations |
-| `POST /api/ai/prepare` | `question`, optional `plan`, `reviews`, `peer_reviews`, `radar` booleans | Build a [prompt preview](ai.md#http-workflow) for the optional `?app=` scope |
+| `POST /api/ai/prepare` | `question`, optional `history`, `plan`, `reviews`, `peer_reviews`, `radar` booleans | Build a [prompt preview](ai.md#http-workflow) for the optional `?app=` scope |
 | `POST /api/ai/ask` | Same body and scope plus preview `digest` | Request an answer from the configured model |
 | `POST /api/chest/open` | `{}`, `{"date":"YYYY-MM-DD"}`, or `{"all":true}` | Reveal the oldest, a specific, or all waiting chests |
 | `POST /api/quests` | `{"metric","target","window","app","source","title"}` | Create a custom goal (`window` is `"week"`, `"month"`, or `{"start":"YYYY-MM-DD","end":"YYYY-MM-DD"}`) |

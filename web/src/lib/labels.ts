@@ -159,6 +159,10 @@ export function tabLabel(tab: Tab | string): string {
       return m.nav_overview()
     case 'apps':
       return m.nav_apps()
+    case 'weekly':
+      return m.nav_weekly()
+    case 'inbox':
+      return m.nav_inbox()
     case 'radar':
       return m.nav_radar()
     case 'plan':

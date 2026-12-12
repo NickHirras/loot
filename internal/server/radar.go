@@ -20,6 +20,9 @@ import (
 
 func (s *Server) registerRadar(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/radar", s.handleRadar)
+	mux.HandleFunc("GET /api/radar/discovery", s.handleDiscovery)
+	mux.HandleFunc("GET /api/radar/reviews", s.handleMarketReviews)
+	mux.HandleFunc("GET /api/radar/ads", s.handleMarketAds)
 	mux.HandleFunc("POST /api/radar", s.createRadar)
 	mux.HandleFunc("POST /api/radar/{id}/observations", s.observeRadar)
 	mux.HandleFunc("POST /api/radar/{id}", s.updateRadar)
@@ -31,6 +34,13 @@ func (s *Server) handleRadar(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, "radar", err)
 		return
+	}
+	if r.URL.Query().Get("summary") == "1" {
+		for i := range items {
+			items[i].History = nil
+			items[i].Changes = nil
+			items[i].Listing = nil
+		}
 	}
 	writeJSON(w, 200, map[string]any{"targets": items, "demo": s.Cfg.Demo.Enabled})
 }
@@ -321,31 +331,49 @@ func radarLookup(ctx context.Context, client *http.Client, t *store.RadarTarget)
 	}
 	var out struct {
 		Results []struct {
-			TrackID   int64    `json:"trackId"`
-			TrackName string   `json:"trackName"`
-			Count     *int     `json:"userRatingCount"`
-			Rating    *float64 `json:"averageUserRating"`
-			Version   string   `json:"version"`
-			Price     string   `json:"formattedPrice"`
+			Description      string
+			PrimaryGenreID   int64
+			PrimaryGenreName string
+			TrackID          int64    `json:"trackId"`
+			TrackName        string   `json:"trackName"`
+			Count            *int     `json:"userRatingCount"`
+			Rating           *float64 `json:"averageUserRating"`
+			Version          string   `json:"version"`
+			Price            string   `json:"formattedPrice"`
 		} `json:"results"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 2<<20)).Decode(&out); err != nil {
 		return "", p, errors.New("Unreadable Apple response")
 	}
 	for _, a := range out.Results {
-		if strconv.FormatInt(a.TrackID, 10) != t.AppleID || a.TrackName == "" {
+		if strconv.FormatInt(a.TrackID, 10) != t.AppleID || strings.TrimSpace(a.TrackName) == "" || len(a.TrackName) > 512 {
 			continue
 		}
 		if a.Rating != nil && *a.Rating == 0 {
 			a.Rating = nil
 		}
 		p = store.RadarPoint{Day: time.Now().UTC().Format(time.DateOnly), Value: a.Count, Rating: a.Rating, Price: a.Price, Version: a.Version}
-		return a.TrackName, p, nil
+		p.Title = strings.TrimSpace(a.TrackName)
+		p.Positioning = listingText(a.Description)
+		if a.PrimaryGenreID > 0 {
+			p.GenreID = strconv.FormatInt(a.PrimaryGenreID, 10)
+			p.Genre = listingText(a.PrimaryGenreName)
+		}
+		return p.Title, p, nil
 	}
 	return "", p, errors.New("Listing not found in that storefront")
 }
 
-// RunRadar polls only explicitly added store listings, one daily observation per
+// Ignore layout changes in a store description and retain only the lead.
+func listingText(text string) string {
+	r := []rune(strings.Join(strings.Fields(text), " "))
+	if len(r) > 240 {
+		return string(r[:240]) + "…"
+	}
+	return string(r)
+}
+
+// RunRadar checks store listings and their markets, one observation per
 // UTC date. A failed lookup preserves history and retries the following hour.
 func (s *Server) RunRadar(ctx context.Context) {
 	if s.Cfg.Demo.Enabled {
@@ -357,8 +385,21 @@ func (s *Server) RunRadar(ctx context.Context) {
 	tick := time.NewTicker(time.Hour)
 	defer tick.Stop()
 	for {
-		if err := s.pollRadar(ctx, radarClient); err != nil && ctx.Err() == nil {
-			s.Logger.Warn("radar", "error", err)
+		// Refresh public metadata before using it to query other sources.
+		// Serialize collectors to avoid competing bursts of store requests.
+		for _, source := range []struct {
+			name string
+			poll func(context.Context, *http.Client) error
+		}{
+			{"listings", s.pollRadar}, {"discovery", s.pollDiscovery},
+			{"reviews", s.pollMarketReviews}, {"ads", s.pollMarketAds},
+		} {
+			if ctx.Err() != nil {
+				return
+			}
+			if err := source.poll(ctx, radarClient); err != nil && ctx.Err() == nil {
+				s.Logger.Warn("radar", "source", source.name, "error", err)
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -400,8 +441,30 @@ func (s *Server) pollRadar(ctx context.Context, client *http.Client) error {
 
 func (s *Server) seedRadar(ctx context.Context) error {
 	const key = "demo-radar-v2"
-	if b, err := s.Store.GetSourceState(ctx, key); b != nil || err != nil {
+	if b, err := s.Store.GetSourceState(ctx, key); err != nil {
 		return err
+	} else if b != nil {
+		// Enrich existing demo watches without recreating deleted listings,
+		// resetting the user's edits or sending requests to either store.
+		items, err := s.Store.Radar(ctx, "")
+		if err != nil {
+			return err
+		}
+		for _, t := range items {
+			if t.Listing != nil || len(t.History) == 0 {
+				continue
+			}
+			for i, original := range t.History {
+				p := store.RadarPoint{Day: original.Day}
+				demoListing(t.URL, i-len(t.History)+1, &p)
+				if p.Title != "" {
+					if err := s.Store.RecordRadar(ctx, t.ID, p); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		return nil
 	}
 	now := time.Now().UTC()
 	for i, card := range []struct {
@@ -429,6 +492,7 @@ func (s *Server) seedRadar(ctx context.Context) error {
 			} else if i == 1 && day >= 7 {
 				p.Version = "1.3"
 			}
+			demoListing(t.URL, day-14, &p)
 			t.History = append(t.History, p)
 		}
 		if err := s.Store.AddRadar(ctx, t); err != nil && !errors.Is(err, store.ErrDuplicateRadar) {
@@ -436,4 +500,18 @@ func (s *Server) seedRadar(ctx context.Context) error {
 		}
 	}
 	return s.Store.SetSourceState(ctx, key, []byte("1"))
+}
+
+func demoListing(url string, offset int, p *store.RadarPoint) {
+	switch url {
+	case "https://demo.invalid/0":
+		p.Title, p.Positioning = "Lumen Notes", "Capture notes and ideas on all your devices."
+	case "https://demo.invalid/1":
+		p.Title, p.Positioning = "Sunbeam Journal", "Build a daily writing habit."
+		if offset >= -4 {
+			p.Positioning = "Write offline and sync your journal across devices."
+		}
+	case "https://demo.invalid/2":
+		p.Title, p.Positioning = "Leafpad Daily", "Reflect on your day with guided prompts."
+	}
 }

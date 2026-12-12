@@ -1,6 +1,12 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { countryPattern, storefrontGaps, storefrontHint, watchList } from './radarStorefronts'
+  import Discovery from './Discovery.svelte'
+  import MarketChanges from './MarketChanges.svelte'
+  import MarketAds from './MarketAds.svelte'
+  import MarketReviews from './MarketReviews.svelte'
+  import RadarPulse from './RadarPulse.svelte'
+  import { sameMarket, type Change } from './market'
   import { withApp } from './route.svelte'
   import { m } from '../paraglide/messages'
   import { fetchApps, getJSON, postJSON, request } from './api'
@@ -45,10 +51,56 @@
     error: string
     as_of: string
     history: Reading[]
+    changes?: Change[]
+    listing?: { day: string; title: string; positioning: string; genre: string }
     weekly: number | null
     prior_weekly: number | null
   }
   type Board = { demo: boolean; targets: Target[] }
+
+  const views = {
+    watch: m.radar_tab_watch,
+    discover: m.radar_tab_discover,
+    changes: m.radar_tab_changes,
+    reviews: m.radar_tab_reviews,
+    ads: m.radar_tab_ads,
+  }
+  function currentView() {
+    const value = new URLSearchParams(location.hash.split('?')[1]).get('view')
+    return value && Object.hasOwn(views, value) ? value : 'watch'
+  }
+  let view = $state(currentView())
+
+  function syncView() {
+    const next = currentView()
+    if (view === next) return
+    openAction()
+    view = next
+    window.scrollTo(0, 0)
+  }
+
+  function watchlist() {
+    if (view === 'watch') return
+    location.hash = scope.link('#/radar')
+    syncView()
+  }
+
+  async function inspect(id: string) {
+    if (editID || removeID) return
+    watchlist()
+    clearFilters()
+    expanded = id
+    await tick()
+    const row = document.getElementById('watch-' + id)
+    row?.scrollIntoView({ block: 'center' })
+    row?.focus({ preventScroll: true })
+  }
+
+  function candidate(url: string, app: string) {
+    beginAdd()
+    related = app
+    editURL = url
+  }
 
   let board = $state<Board>()
   let adding = $state(false)
@@ -145,6 +197,8 @@
   }
 
   function beginAdd() {
+    watchlist()
+    clearFilters()
     openAction()
     related = scope.current
     editURL = editCountry = ''
@@ -186,34 +240,6 @@
       if (scope.current === current) error = message(e)
     } finally {
       busy = false
-    }
-  }
-
-  // Compare the same public rating counts in the same storefront and week.
-  function comparisons(t: Target, targets: Target[]) {
-    if (!t.app || t.role === 'own' || t.kind === 'manual' || t.weekly === null) return []
-    return targets.filter(
-      (o) =>
-        o.kind === t.kind &&
-        o.role === 'own' &&
-        o.app === t.app &&
-        o.country === t.country &&
-        o.as_of === t.as_of &&
-        o.weekly !== null,
-    )
-  }
-
-  // A change happened somewhere between two observations. Report the
-  // date it was seen, which may differ from the actual release date.
-  function listingChange(points: Reading[]) {
-    const snapshots = points.filter((p) => p.version || p.price)
-    for (let i = snapshots.length - 1; i > 0; i--) {
-      const a = snapshots[i - 1],
-        b = snapshots[i]
-      if (a.price && b.price && a.price !== b.price) return { day: b.day, text: a.price + ' → ' + b.price }
-      if (a.version && b.version && a.version !== b.version) {
-        return { day: b.day, text: m.radar_version({ version: a.version + ' → ' + b.version }) }
-      }
     }
   }
 
@@ -272,6 +298,8 @@
   {/if}
 {/snippet}
 
+<svelte:window onhashchange={syncView} />
+
 <main>
   <header>
     <h1>{m.radar_title()}</h1>
@@ -285,7 +313,17 @@
       </button>
     {/if}
   </header>
-  <p class="intro">{m.radar_intro()}</p>
+  {#if adding || view === 'watch' && !board?.targets.length}
+    <p class="intro">{m.radar_intro()}</p>
+  {/if}
+  {#if !adding}
+    <nav aria-label={m.radar_title()}>
+      {#each Object.entries(views) as [key, label]}
+        <a href={scope.link(key === 'watch' ? '#/radar' : '#/radar?view=' + key)}
+          aria-current={view === key ? 'page' : undefined}>{label()}</a>
+      {/each}
+    </nav>
+  {/if}
   {#if destination !== undefined}
     <p role="status" class="comparison">
       {m.radar_moved()}
@@ -302,7 +340,17 @@
     {#if !error}<p role="status">{m.radar_wait()}</p>{/if}
   {:else}
     {#if board.demo}<p class="demo">{m.radar_demo()}</p>{/if}
+    {#if view === 'discover'}
+      <Discovery app={scope.current} demo={board.demo} onwatch={candidate} />
+    {:else if view === 'reviews'}
+      <MarketReviews app={scope.current} demo={board.demo} />
+    {:else if view === 'ads'}
+      <MarketAds app={scope.current} demo={board.demo} />
+    {:else if view === 'changes'}
+      <MarketChanges targets={board.targets} {inspect} />
+    {:else}
     {#if board.targets.length && !adding}
+      {#key board}<RadarPulse editing={!!editID || !!removeID} targets={board.targets} app={scope.current} {inspect} />{/key}
       <div class="tools">
         <input type="search" aria-label={m.radar_search()} placeholder={m.radar_search()} bind:value={search} disabled={!!editID || !!removeID} />
         <select aria-label={m.radar_filter()} bind:value={filter} disabled={!!editID || !!removeID}>
@@ -432,8 +480,8 @@
       {@const series = t.history.filter((p) => p.value !== null)}
       {@const last = series.at(-1)}
       {@const listing = t.history.filter((p) => p.version || p.price || p.rating !== null).at(-1)}
-      {@const revision = listingChange(t.history)}
-      <article class:own={t.role === 'own'}>
+      {@const revision = t.changes?.at(-1)}
+      <article id={'watch-' + t.id} tabindex="-1" class:own={t.role === 'own'}>
         <div class="summary">
           <div>
             <h2>{t.name}</h2>
@@ -498,10 +546,19 @@
           {#if !board.demo}
             <a href={t.url} rel="noopener noreferrer" target="_blank">{m.radar_source()} ↗</a>
           {/if}
-          {#if revision}<p class="meta">
-              {m.radar_as_of({ date: dayLabel(revision.day, true) })} · {revision.text}
-            </p>{/if}
-          {#each comparisons(t, board.targets) as own}
+          {#if t.listing}
+            <div class="copy">
+              <small>{m.radar_move_listing()} · {dayLabel(t.listing.day, true)} {t.listing.genre}</small>
+              <bdi>{t.listing.title}</bdi>
+              {#if t.listing.positioning}<p><bdi>{t.listing.positioning}</bdi></p>{/if}
+            </div>
+          {/if}
+          {#if revision}
+            <a href={withApp('#/radar?view=changes', t.app)}>
+              {m.radar_move_recent({ date: dayLabel(revision.day, true) })} →
+            </a>
+          {/if}
+          {#each sameMarket(t, board.targets) as own}
             <p class="comparison">{m.radar_compare({ name: own.name, change: change(own.weekly) })}</p>
           {/each}
           {#if t.signal === 'accelerating' && t.metric === 'ratings'}<p>{m.radar_tip()}</p>{/if}
@@ -577,6 +634,7 @@
         {/if}
       </article>
     {/each}
+    {/if}
   {/if}
 </main>
 
@@ -621,7 +679,27 @@
     margin: 0.45rem 0 1rem;
     max-width: 72ch;
   }
-  .demo,
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    margin: 0.75rem 0;
+  }
+  nav a {
+    display: block;
+    color: var(--text-dim);
+    padding: 0.55rem 0.2rem;
+    font-size: 0.93rem;
+    text-decoration: none;
+    border-bottom: 2px solid transparent;
+  }
+  nav a[aria-current], nav a:hover {
+    color: var(--accent);
+    border-color: currentColor;
+  }
+  .copy { display: grid; gap: 0.2rem; font-size: 0.9rem; }
+  .demo { font-size: 0.81rem; color: var(--text-dim); }
   .comparison {
     padding: 0.7rem 0.9rem;
     border-left: 2px solid var(--epic);

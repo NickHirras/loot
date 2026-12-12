@@ -140,3 +140,35 @@ func TestReadOnlyBusinessTools(t *testing.T) {
 		}
 	}
 }
+
+func TestRadarViews(t *testing.T) {
+	stub := &stubDoer{resp: json.RawMessage(`{}`)}
+	srv := mcp.New(mcp.Options{Client: stub})
+	for _, view := range []string{"discovery", "reviews", "ads", "../plan"} {
+		stub.lastPath = ""
+		runRPC(t, srv, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"loot_radar","arguments":{"app":"Journal","view":"`+view+`"}}}`)
+		if view == "../plan" {
+			if stub.lastPath != "" {
+				t.Fatal("accepted unknown view")
+			}
+		} else if stub.lastMethod != "GET" || stub.lastPath != "/api/radar/"+view || stub.lastQuery.Get("app") != "Journal" {
+			t.Fatalf("bad request: %+v", stub)
+		}
+	}
+}
+
+func TestProposalsOptIn(t *testing.T) {
+	for _, allow := range []bool{false, true} {
+		stub := &stubDoer{resp: json.RawMessage(`{}`)}
+		srv := mcp.New(mcp.Options{Client: stub, AllowProposals: allow})
+		runRPC(t, srv, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"loot_propose_experiment","arguments":{"app":"Journal","metric":"active","title":"Test","note":"Evidence"}}}`)
+		if allow && (stub.lastPath != "/api/proposals" || stub.lastMethod != "POST") || !allow && stub.lastPath != "" {
+			t.Errorf("proposal opt-in %v: %+v", allow, stub)
+		}
+		stub.lastPath = ""
+		runRPC(t, srv, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"loot_quest_create","arguments":{}}}`)
+		if stub.lastPath != "" {
+			t.Fatal("proposal permission enabled unrelated writes")
+		}
+	}
+}

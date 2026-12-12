@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { m } from '../paraglide/messages'
   import { scope } from './scope.svelte'
   import { postJSON, request } from './api'
@@ -17,9 +17,11 @@
   let confirm = $state(0)
   const params = new URLSearchParams(location.hash.split('?')[1] ?? '')
   if (params.get('experiment')) {
+    const metric = params.get('metric')
     editing = {
       ...newEntry('experiment', scope.current),
-      title: params.get('experiment')!,
+      title: params.get('experiment')!.slice(0, 150),
+      metric: metric === 'units' || metric === 'refunds' || (metric === 'active' && scope.current) ? metric : 'revenue',
       note: params.get('note') ?? '',
     }
     history.replaceState(null, '', scope.link('#/plan'))
@@ -45,6 +47,15 @@
   const cost = $derived(expenses.filter((i) => i.currency === code).reduce((n, i) => n + i.amount, 0))
   const spend = $derived(brief.ads?.spend)
   const missing = $derived(expenses.some((i) => i.currency !== code) || (brief.ads != null && spend == null))
+  const strategy = $derived(plan.items.filter((i) => !i.done && (i.kind === 'goal' || i.kind === 'context')))
+  async function begin(kind: Kind, item?: Entry) {
+    editing = item ? { ...item } : newEntry(kind, scope.current)
+    confirm = 0
+    error = ''
+    await tick()
+    document.querySelector<HTMLInputElement>('.log input[name="title"]')?.focus()
+    document.querySelector('.log')?.scrollIntoView({ block: 'center' })
+  }
   function close() {
     editing = undefined
     confirm = 0
@@ -70,6 +81,35 @@
 </script>
 
 <h2>{m.fb_outlook()}</h2>
+<section class="sheet priorities">
+  <div class="split">
+    <h3>{m.fb_strategy_title()}</h3>
+    {#if !editing}
+      <div class="links">
+        <button class="plain" onclick={() => begin('context')}>+ {m.fb_strategy_add()}</button>
+        <button class="plain" onclick={() => begin('goal')}>+ {m.fb_strategy_goal()}</button>
+      </div>
+    {/if}
+  </div>
+  {#if strategy.length}
+    <details>
+      <summary>{m.fb_strategy_show({ count: strategy.length })}</summary>
+      {#each strategy as entry}
+        <div class="entry">
+          <div class="split">
+            <small>{entry.app || m.scope_all_apps()} · {kinds[entry.kind]()}</small>
+            {#if !editing}<button class="plain" onclick={() => begin(entry.kind, entry)}>{m.fb_edit()}</button>{/if}
+          </div>
+          <b>{entry.title}</b>
+          {#if entry.kind === 'goal'} · {currencyCompact(entry.amount, entry.currency)} · {dayLabel(entry.day, true)}{/if}
+          {#if entry.note}<p>{entry.note}</p>{/if}
+        </div>
+      {/each}
+    </details>
+  {:else}
+    <p>{m.fb_strategy_hint()}</p>
+  {/if}
+</section>
 <section class="sheet outlook">
   <div class="split">
     <h3>{m.forecast_title()}</h3>
@@ -177,7 +217,10 @@
       <label>
         {entry.kind === 'goal' ? m.fb_due() : m.fb_day()}<input type="date" required bind:value={entry.day} />
       </label>
-      <label class="full">{m.fb_title()}<input required maxlength="150" bind:value={entry.title} /></label>
+      {#if entry.kind === 'context'}
+        <small class="full">{entry.app ? m.fb_strategy_scoped({ app: entry.app }) : m.fb_strategy_global()} {m.fb_strategy_privacy()}</small>
+      {/if}
+      <label class="full">{m.fb_title()}<input name="title" required maxlength="150" bind:value={entry.title} /></label>
       {#if entry.kind === 'experiment'}
         <label class="full">
           {m.decision_metric()}
@@ -202,9 +245,10 @@
         </label>
       {/if}
       <label class="full">
-        {entry.kind === 'experiment' ? m.fb_hypothesis() : m.fb_note()}<textarea
+        {entry.kind === 'context' ? m.fb_strategy_note() : entry.kind === 'experiment' ? m.fb_hypothesis() : m.fb_note()}<textarea
           maxlength="2000"
           rows="2"
+          placeholder={entry.kind === 'context' ? m.fb_strategy_example() : undefined}
           bind:value={entry.note}></textarea>
       </label>
       {#if entry.kind === 'experiment' || entry.kind === 'release' || entry.kind === 'goal'}
@@ -278,3 +322,11 @@
     {/each}
   {/if}
 </section>
+
+<style>
+  .priorities { margin-bottom: 1rem; }
+  .priorities .split { flex-wrap: wrap; }
+  .priorities .split .links { margin-top: 0; }
+  .priorities details, .priorities p { margin-top: 0.55rem; }
+  .priorities summary { cursor: pointer; color: var(--text-dim); font-size: .9rem; }
+</style>

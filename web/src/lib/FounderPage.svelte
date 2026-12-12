@@ -1,4 +1,5 @@
 <script lang="ts">
+  import WeeklyReview from './WeeklyReview.svelte'
   import ProductHealth from './ProductHealth.svelte'
   import { onMount } from 'svelte'
   import { m } from '../paraglide/messages'
@@ -8,6 +9,7 @@
   import { currencyCompact, delta, dayLabel, integer } from './types'
   import { tabLabel } from './labels'
   import type { Brief, Alert } from './brief'
+  import { risingPeer } from './market'
   import type { Plan, Watch } from './planning'
   import Portfolio from './Portfolio.svelte'
   import PlanPage from './PlanPage.svelte'
@@ -26,7 +28,7 @@
   let stopped = false
   const ready = $derived(plan?.items.filter((i) => i.kind === 'experiment' && !i.done && plan?.checks[i.id]) ?? [])
   const total = $derived(brief?.total)
-  const watch = $derived(radar.find((t) => t.signal === 'accelerating' && t.role !== 'own' && !t.error))
+  const watch = $derived(risingPeer(radar))
   const money = (v: number) => currencyCompact(v, brief?.display_currency ?? 'USD')
   const key = (a: Alert) => JSON.stringify([scope.current, brief?.to, a.title, a.evidence])
   const actions = $derived((brief?.alerts ?? []).filter((a) => !hidden.includes(key(a))))
@@ -43,7 +45,7 @@
     const [report, notes, board] = await Promise.allSettled([
       getJSON<Brief>('/api/brief' + query),
       getJSON<Plan>('/api/plan' + query),
-      getJSON<{ targets: Watch[] }>('/api/radar' + query),
+      getJSON<{ targets: Watch[] }>('/api/radar' + query + '&summary=1'),
     ])
     if (stopped) return
     failed = report.status === 'rejected' || notes.status === 'rejected'
@@ -153,6 +155,7 @@
         <p>{m.fb_method()}</p>
         {#each brief.warnings as warning}<p>{warning}</p>{/each}
       </details>
+      <WeeklyReview app={scope.current} />
       <details class="quality">
         <summary>
           <b>{m.quality_title()}</b>
@@ -220,7 +223,7 @@
             <p>{hidden.length ? m.fb_clear() : m.fb_quiet()}</p>
           {/each}
           {#if watch}
-            <a class="signal" href={scope.link('#/radar')}>
+            <a class="signal" href={withApp('#/radar', watch.app || scope.current)}>
               <span class="kicker">{m.fb_watch()}</span>
               <strong>{watch.name} ↗</strong>
               <small>

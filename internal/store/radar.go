@@ -10,21 +10,23 @@ import (
 // RadarTarget describes one listing or public profile. An "own" listing is
 // followed via the same mechanism as a peer, in the same territory.
 type RadarTarget struct {
-	ID          string       `json:"id"`
-	Name        string       `json:"name"`
-	URL         string       `json:"url"`
-	App         string       `json:"app"`
-	Kind        string       `json:"kind"`
-	Role        string       `json:"role"`
-	Metric      string       `json:"metric"`
-	Country     string       `json:"country"`
-	AppleID     string       `json:"-"`
-	Error       string       `json:"error"`
-	History     []RadarPoint `json:"history"`
-	Signal      string       `json:"signal"`
-	Weekly      *int         `json:"weekly"`
-	PriorWeekly *int         `json:"prior_weekly"`
-	AsOf        string       `json:"as_of"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	URL         string          `json:"url"`
+	App         string          `json:"app"`
+	Kind        string          `json:"kind"`
+	Role        string          `json:"role"`
+	Metric      string          `json:"metric"`
+	Country     string          `json:"country"`
+	AppleID     string          `json:"-"`
+	Error       string          `json:"error"`
+	History     []RadarPoint    `json:"history"`
+	Signal      string          `json:"signal"`
+	Weekly      *int            `json:"weekly"`
+	PriorWeekly *int            `json:"prior_weekly"`
+	AsOf        string          `json:"as_of"`
+	Changes     []ListingChange `json:"changes,omitempty"`
+	Listing     *Listing        `json:"listing,omitempty"`
 }
 
 type RadarPoint struct {
@@ -34,6 +36,11 @@ type RadarPoint struct {
 	Version string   `json:"version"`
 	Price   string   `json:"price"`
 	Note    string   `json:"note"`
+	// Send one latest listing plus changes, not 90 copies of the same text.
+	Title       string `json:"-"`
+	Positioning string `json:"-"`
+	GenreID     string `json:"-"`
+	Genre       string `json:"-"`
 }
 
 var ErrDuplicateRadar = errors.New("already watching this link and metric for that product")
@@ -83,12 +90,14 @@ func (s *Store) insertRadar(ctx context.Context, t RadarTarget) error {
 // RecordRadar replaces a corrected same-day count. A note on a day with a
 // reading must never wipe out that reading, nor can a poll wipe out a note.
 func (s *Store) RecordRadar(ctx context.Context, id string, p RadarPoint) error {
-	_, err := s.q.ExecContext(ctx, `INSERT INTO radar_points (target,day,value,rating,price,version,note)
-		VALUES (?,?,?,?,?,?,?)
+	_, err := s.q.ExecContext(ctx, `INSERT INTO radar_points (target,day,value,rating,price,version,note,title,positioning,genre_id,genre)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT (target,day) DO UPDATE SET
 		    value=COALESCE(excluded.value,value), rating=COALESCE(excluded.rating,rating),
 		    price=COALESCE(NULLIF(excluded.price,''),price), version=COALESCE(NULLIF(excluded.version,''),version),
-		    note=trim(note || char(10) || excluded.note,char(10))`, id, p.Day, p.Value, p.Rating, p.Price, p.Version, p.Note)
+		    title=COALESCE(NULLIF(excluded.title,''),title), positioning=COALESCE(NULLIF(excluded.positioning,''),positioning),
+		    genre_id=COALESCE(NULLIF(excluded.genre_id,''),genre_id), genre=COALESCE(NULLIF(excluded.genre,''),genre),
+		    note=trim(note || char(10) || excluded.note,char(10))`, id, p.Day, p.Value, p.Rating, p.Price, p.Version, p.Note, p.Title, p.Positioning, p.GenreID, p.Genre)
 	return err
 }
 
@@ -103,12 +112,13 @@ func (s *Store) RadarKind(ctx context.Context, id string) (string, error) {
 }
 
 // RadarDue returns identifiers for automatic listings only.
-// A note written before the poll should not count as a store snapshot.
+// Both stores now return a title on every successful fetch. Refresh a
+// pre-upgrade snapshot or note once, merging into the same dated row.
 func (s *Store) RadarDue(ctx context.Context, day string) ([]RadarTarget, error) {
 	rows, err := s.q.QueryContext(ctx, `SELECT id, apple_id, country, kind, url FROM radar_targets t
 		WHERE ((kind = 'apple' AND apple_id <> '') OR kind = 'googleplay') AND NOT EXISTS (
 			SELECT 1 FROM radar_points p WHERE p.target=t.id AND p.day=?
-			AND (p.value IS NOT NULL OR p.rating IS NOT NULL OR p.price<>'' OR p.version<>'')
+			AND p.title<>''
 		) ORDER BY id`, day)
 	if err != nil {
 		return nil, err
@@ -161,7 +171,8 @@ func (s *Store) DeleteRadar(ctx context.Context, id string) (bool, error) {
 // history limit per target stops one busy listing from crowding out others.
 func (s *Store) Radar(ctx context.Context, app string) ([]RadarTarget, error) {
 	rows, err := s.q.QueryContext(ctx, `SELECT t.id,t.name,t.url,t.app,t.kind,t.role,t.metric,t.country,t.apple_id,t.last_error,
-		COALESCE(p.day,''),p.value,p.rating,COALESCE(p.price,''),COALESCE(p.version,''),COALESCE(p.note,'')
+		COALESCE(p.day,''),p.value,p.rating,COALESCE(p.price,''),COALESCE(p.version,''),COALESCE(p.note,''),
+		COALESCE(p.title,''),COALESCE(p.positioning,''),COALESCE(p.genre_id,''),COALESCE(p.genre,'')
 		FROM radar_targets t
 		LEFT JOIN radar_points p ON p.target=t.id AND p.day IN
 			(SELECT day FROM radar_points WHERE target=t.id ORDER BY day DESC LIMIT 90)
@@ -176,7 +187,7 @@ func (s *Store) Radar(ctx context.Context, app string) ([]RadarTarget, error) {
 		var t RadarTarget
 		var p RadarPoint
 		if err := rows.Scan(&t.ID, &t.Name, &t.URL, &t.App, &t.Kind, &t.Role, &t.Metric, &t.Country, &t.AppleID, &t.Error,
-			&p.Day, &p.Value, &p.Rating, &p.Price, &p.Version, &p.Note); err != nil {
+			&p.Day, &p.Value, &p.Rating, &p.Price, &p.Version, &p.Note, &p.Title, &p.Positioning, &p.GenreID, &p.Genre); err != nil {
 			return nil, err
 		}
 		if len(list) == 0 || list[len(list)-1].ID != t.ID {
@@ -193,6 +204,7 @@ func (s *Store) Radar(ctx context.Context, app string) ([]RadarTarget, error) {
 	}
 	for i := range list {
 		list[i].assessRadar(time.Now().UTC())
+		list[i].scanListing()
 	}
 	return list, nil
 }

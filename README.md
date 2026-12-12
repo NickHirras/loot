@@ -17,14 +17,14 @@ Your revenue went up. Did every app grow, or did one strong app cover a decline 
 
 Loot runs as a single Go binary with an embedded Svelte dashboard and a local SQLite database. The brief, forecasts and alerts work without a language model. There is no Loot account, subscription or telemetry.
 
-[Try the demo](#try-the-demo) · [Set up your business](#set-up-your-business) · [Watch competitors](#watch-competitors-with-radar) · [Connect an agent](#ask-loot) · [Developer guide](#development)
+[Try the demo](#try-the-demo) · [Set up your business](#set-up-your-business) · [Weekly review and alerts](#weekly-review-and-alerts) · [Watch competitors](#watch-competitors-with-radar) · [Connect an agent](#ask-loot) · [Developer guide](#development)
 
 ## Try the demo
 
-The screenshots show the current `main` branch. To try the latest changes before the next numbered release, run the development image on your own machine.
+Run the released image locally. No accounts or store credentials are needed.
 
 ```bash
-docker run --rm -p 127.0.0.1:8080:8080 -e LOOT_DEMO=1 ghcr.io/nickhirras/loot:edge
+docker run --rm -p 127.0.0.1:8080:8080 -e LOOT_DEMO=1 ghcr.io/nickhirras/loot:latest
 ```
 
 Alternatively, download a [release binary](https://github.com/NickHirras/loot/releases/latest) and run `loot serve --demo --listen 127.0.0.1:8080`. Open [localhost:8080](http://localhost:8080).
@@ -34,9 +34,10 @@ The demo generates four months of activity for three fictional apps and a creato
 1. In **Overview**, open **Can I trust these numbers?** to check reporting coverage. Expand a recommendation. Follow its evidence or choose **Plan a test**.
 2. In **Apps**, compare Lumen Notes with Orbit Weather. Choose **Usage and retention** to see how many people reached a milestone, used a feature and returned.
 3. In **Marketing**, compare the cost of a first-time payer with the cost of an ad platform result. In **Audience**, find the account gaining the most followers.
-4. In **Radar**, compare the public ratings of Sunbeam Journal and Lumen Notes.
+4. In **Radar**, compare Sunbeam Journal with Lumen Notes. See which issue appears in both sets of reviews. Open **Discover** to see a new app moving up in search.
 5. In **Plan**, change the projection to 90 days. Move the slider, then check the results of a past experiment.
-6. In **Ask Loot**, choose a question and preview the evidence you could give an agent.
+6. In **Ask Loot**, select **I have 30 minutes** and preview the evidence you could give an agent.
+7. Open **Inbox**. Review the suggested experiment, then look at **Weekly review** under **More** to see which priorities Loot picked and why.
 
 ## Read the brief
 
@@ -66,9 +67,19 @@ Loot compares two four-week periods, each with the same mix of weekdays. It excl
 
 Connect each feed once. Loot never treats a store button tap as a purchase, infers retention from download totals or assumes that a missing report means zero. See [how the brief works](docs/brief.md) and [how the marketing funnel works](docs/funnel.md).
 
+## Weekly review and alerts
+
+Open **Overview → Weekly review** for the last complete Monday through Sunday in UTC. See what changed since the preceding week and which three actions deserve attention. The [full review](docs/weekly.md) includes progress toward revenue goals, results from experiments and gaps in reporting.
+
+[![Weekly review shows results, priorities and goals using demo data](docs/screenshots/weekly.png)](docs/screenshots/weekly.png)
+
+**Inbox** collects the morning brief, weekly priorities, business health alerts and competitor movements across your apps. Set your time zone and delivery time under **Delivery settings**. The default is 08:00 UTC with a weekly review on Mondays. Updates stay on your server unless you enable [webhook forwarding](docs/notifications.md).
+
+[![Inbox with a proposed experiment and competitor alerts](docs/screenshots/inbox.png)](docs/screenshots/inbox.png)
+
 ## Watch competitors with Radar
 
-[![Radar compares weekly gains in public ratings and marks a new release](docs/screenshots/radar.png)](docs/screenshots/radar.png)
+[![Radar connects a rise in ratings to a question worth testing in the demo](docs/screenshots/radar.png)](docs/screenshots/radar.png)
 
 Choose **Radar → Add to Radar** and paste an Apple App Store or Google Play link. Loot detects the store and checks the listing daily. Add your own listing in the same store and country for a direct comparison. Radar flags country mismatches as soon as you paste a link and on existing watches. Review the proposed change or keep both countries. Changing a storefront requires confirmation and starts a fresh history.
 
@@ -76,19 +87,33 @@ Watches start in alphabetical order. Search by name, product or country. Filter 
 
 Loot tracks public rating counts, stars and download price where available. Apple listings also include version changes. Once it has observations on three weekly boundaries it can flag acceleration. A jump in ratings tells you where to look. Competitor sales, installs and profit remain unknown.
 
-Google Play tracking relies on public listing metadata, which can change. **Market changes** opens Ask Loot with a question about the latest ratings trends. See [Radar setup and limitations](docs/radar.md).
+| Where to look | What you can learn |
+| --- | --- |
+| [Discover](docs/discovery.md) | Which apps moved up for a search phrase or in the free category chart? Loot derives searches from public Apple listing text. Review a suggestion before adding it. |
+| [Listing changes](docs/radar.md) | Compare titles, descriptions and download prices side by side. Apple also supplies versions and categories. |
+| [Review themes](docs/market-reviews.md) | Which topics recur in lower-rated Apple reviews for a competitor and your own app? Draft an experiment with the sample counts attached. |
+| [Ads](docs/market-ads.md) | Check changes in Meta ad copy and calls to action. Automatic monitoring requires an optional SerpApi key and daily search limit. Verify the advertiser before acting. |
+
+<table><tr>
+<td width="50%"><a href="docs/screenshots/discovery.png"><img src="docs/screenshots/discovery.png" alt="Apple keyword rankings and candidate apps"></a></td>
+<td width="50%"><a href="docs/screenshots/market-reviews.png"><img src="docs/screenshots/market-reviews.png" alt="Shared review themes and suggested experiments"></a></td>
+</tr></table>
+
+Apple public search order can differ from on-device results. Review topics use English keyword matches in a sample of up to 50 recent written reviews per listing. Google Play coverage depends on structured listing metadata. [Radar setup and limitations](docs/radar.md)
 
 ## Ask Loot
 
 [![Ask Loot shows optional evidence controls and a preview step](docs/screenshots/ask.png)](docs/screenshots/ask.png)
 
-Choose the workflow that fits your setup.
+Give Loot some context in **Plan → Add context**. Describe your audience, priorities, budget and available time. Choose **All apps** for company strategy or select a single product. Add a revenue goal to track your pace. With Plan selected in Ask Loot, past experiments and constraints can inform the next recommendation.
 
-- **Copy a prompt.** Pick a question, choose the evidence, preview it and copy it to a trusted agent. No model configuration required.
-- **Connect an agent.** Run `loot mcp` through a compatible client. Start with `loot_brief`, then use `loot_plan`, `loot_radar` or `loot_social` for more detail. The server defaults to read-only tools. [MCP configuration](docs/api.md#3-ai-agents-via-mcp-loot-mcp)
+- **Copy a prompt.** Pick a question, choose the evidence, preview it and copy it to a trusted agent. Use **Paste agent response** to bring an answer back and ask follow-up questions.
+- **Connect an agent.** Run `loot mcp` through a compatible client. Start with `loot_brief`, then use `loot_weekly`, `loot_plan`, `loot_radar` or `loot_social` for more detail. The server defaults to read-only tools. [MCP configuration](docs/api.md#3-ai-agents-via-mcp-loot-mcp)
 - **Get answers in the app.** Configure a running Ollama or OpenAI-compatible model server, including a compatible llama.cpp server. Review the prompt before sending. Remote endpoints require HTTPS and explicit opt-in. [Provider setup and privacy controls](docs/ai.md)
 
-The prompt can include business notes and review excerpts. Inspect it before sharing. Model answers are suggestions. Loot gives the model no tools to publish posts, modify campaigns or change your business.
+Inspect each prompt before sharing. It can include business notes, review excerpts and up to three earlier exchanges. Changing apps or evidence selections clears the conversation. **Draft experiment** opens an editable idea in Plan.
+
+To let a trusted MCP client propose tests, run `loot mcp --allow-proposals`. [Review each proposal in Inbox](docs/api.md#experiment-proposals) before starting measurement. Approval records the experiment in Plan. It never ships code, posts ads or spends money.
 
 ## Set up your business
 

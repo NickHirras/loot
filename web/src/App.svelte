@@ -1,7 +1,7 @@
 <script lang="ts">
+  import WeeklyReview from './lib/WeeklyReview.svelte'
   import FounderPage from './lib/FounderPage.svelte'
   import AskPage from './lib/AskPage.svelte'
-  import RadarPage from './lib/RadarPage.svelte'
   import ChestOverlay from './lib/ChestOverlay.svelte'
   import BrandPage from './lib/BrandPage.svelte'
   import CodexPage from './lib/CodexPage.svelte'
@@ -71,10 +71,26 @@
   {#key scope.current}
     <FounderPage page={router.tab} />
   {/key}
+{:else if router.tab === 'weekly'}
+  <WeeklyReview app={scope.current} full />
+{:else if router.tab === 'inbox'}
+  {#await import('./lib/InboxPage.svelte')}
+    <p role="status">{m.fb_loading()}</p>
+  {:then page}
+    <page.default />
+  {:catch}
+    <p role="alert">{m.fb_failed()} <button onclick={() => location.reload()}>{m.fb_retry()}</button></p>
+  {/await}
 {:else if router.tab === 'ask'}
   <AskPage />
 {:else if router.tab === 'radar'}
-  <RadarPage />
+  {#await import('./lib/RadarPage.svelte')}
+    <p role="status">{m.radar_wait()}</p>
+  {:then page}
+    <page.default />
+  {:catch}
+    <p role="alert">{m.radar_error()} <button onclick={() => location.reload()}>{m.fb_retry()}</button></p>
+  {/await}
 {:else if router.tab === 'hearth'}
   {#await import('./lib/HearthPage.svelte')}
     <p role="status">{m.hearth_loading()}</p>

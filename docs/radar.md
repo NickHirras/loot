@@ -24,7 +24,11 @@ A **Storefront mismatch** appears immediately when a competitor uses a different
 
 ## Automatic tracking
 
-Channels and ads have no built-in Radar collector. Choose **Market changes** and select **Radar metrics** in Ask Loot to investigate ratings trends.
+**Listing changes** shows changes in the last 90 readings, newest first. Search both the old and new values. Loot compares public titles, the first 240 characters of descriptions and download prices, plus Apple versions and categories. Missing fields never count as changes. The two dates show the last known value and the first observation of its replacement. Your display name stays separate from the public title. Existing watches start collecting the new fields on their next successful store check.
+
+Open [Discover](discovery.md) for Apple search and chart movement. [Review themes](market-reviews.md) compares recurring topics across recent Apple reviews. From **Ads**, use the public library link or enable [automatic ad monitoring](market-ads.md) for competitor listings on either store. The latter sends a public title phrase and country to a third party and may incur costs. No social channel lookup runs in Radar.
+
+The watchlist combines recent momentum with related review evidence where available. A rising search candidate can also surface here. Choose **Market changes** and select **Radar metrics** in Ask Loot to investigate further. [Inbox](notifications.md) can surface these changes automatically.
 
 Older observations remain available under **Saved history**. Existing integrations can still push counts and notes through the HTTP API. Loot never fetches those external links. Use public HTTPS links without credentials or sensitive parameters.
 
