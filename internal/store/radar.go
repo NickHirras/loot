@@ -40,21 +40,44 @@ var ErrDuplicateRadar = errors.New("already watching this link and metric for th
 
 func (s *Store) AddRadar(ctx context.Context, t RadarTarget) error {
 	return s.WithTx(ctx, func(tx *Store) error {
-		res, err := tx.q.ExecContext(ctx, `INSERT INTO radar_targets (id,name,url,app,kind,role,metric,country,apple_id)
-			VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT (url,app,metric) DO NOTHING`, t.ID, t.Name, t.URL, t.App, t.Kind, t.Role, t.Metric, t.Country, t.AppleID)
+		return tx.insertRadar(ctx, t)
+	})
+}
+
+// ReplaceRadar starts a separate series. The fresh ID prevents a pending
+// poll of the previous storefront from writing into the new history.
+func (s *Store) ReplaceRadar(ctx context.Context, id, previousURL string, t RadarTarget) (bool, error) {
+	var replaced bool
+	err := s.WithTx(ctx, func(tx *Store) error {
+		result, err := tx.q.ExecContext(ctx, `DELETE FROM radar_targets WHERE id=? AND url=? AND kind IN ('apple','googleplay')`, id, previousURL)
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return ErrDuplicateRadar
+		n, err := result.RowsAffected()
+		if err != nil || n == 0 {
+			return err
 		}
-		for _, p := range t.History {
-			if err := tx.RecordRadar(ctx, t.ID, p); err != nil {
-				return err
-			}
-		}
-		return nil
+		replaced = true
+		return tx.insertRadar(ctx, t)
 	})
+	return replaced && err == nil, err
+}
+
+func (s *Store) insertRadar(ctx context.Context, t RadarTarget) error {
+	res, err := s.q.ExecContext(ctx, `INSERT INTO radar_targets (id,name,url,app,kind,role,metric,country,apple_id)
+			VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT (url,app,metric) DO NOTHING`, t.ID, t.Name, t.URL, t.App, t.Kind, t.Role, t.Metric, t.Country, t.AppleID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrDuplicateRadar
+	}
+	for _, p := range t.History {
+		if err := s.RecordRadar(ctx, t.ID, p); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RecordRadar replaces a corrected same-day count. A note on a day with a

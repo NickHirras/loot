@@ -172,9 +172,12 @@ func (s *Server) createRadar(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) updateRadar(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name string  `json:"name"`
-		App  *string `json:"app"`
-		Role string  `json:"role"`
+		Name       string  `json:"name"`
+		App        *string `json:"app"`
+		Role       string  `json:"role"`
+		URL        string  `json:"url"`
+		Country    string  `json:"country"`
+		ReplaceURL string  `json:"replace_url"`
 	}
 	if !readRadarBody(w, r, &in) {
 		return
@@ -185,7 +188,40 @@ func (s *Server) updateRadar(w http.ResponseWriter, r *http.Request) {
 		radarProblem(w, 400, "Provide a display name, related product and valid relationship")
 		return
 	}
-	ok, err := s.Store.UpdateRadar(r.Context(), r.PathValue("id"), in.Name, strings.TrimSpace(*in.App), in.Role)
+	id, app := r.PathValue("id"), strings.TrimSpace(*in.App)
+	if in.URL != "" || in.Country != "" || in.ReplaceURL != "" {
+		if s.Cfg.Demo.Enabled || in.ReplaceURL == "" {
+			radarProblem(w, 400, "Confirm the previous listing before replacing its history. Demo listings cannot be replaced.")
+			return
+		}
+		next, err := (radarInput{URL: in.URL, Country: in.Country}).target()
+		if err != nil {
+			radarProblem(w, 400, err.Error())
+			return
+		}
+		if next.URL != in.ReplaceURL {
+			_, point, err := radarLookup(r.Context(), radarClient, &next)
+			if err != nil {
+				radarProblem(w, 502, err.Error())
+				return
+			}
+			next.Name, next.App, next.Role = in.Name, app, in.Role
+			next.History = []store.RadarPoint{point}
+			ok, err := s.Store.ReplaceRadar(r.Context(), id, in.ReplaceURL, next)
+			switch {
+			case errors.Is(err, store.ErrDuplicateRadar):
+				radarProblem(w, 409, err.Error())
+			case err != nil:
+				s.fail(w, "replace watch", err)
+			case !ok:
+				radarProblem(w, 409, "Listing changed or unavailable. Refresh Radar and try again.")
+			default:
+				writeJSON(w, 200, map[string]string{"id": next.ID})
+			}
+			return
+		}
+	}
+	ok, err := s.Store.UpdateRadar(r.Context(), id, in.Name, app, in.Role)
 	switch {
 	case errors.Is(err, store.ErrDuplicateRadar):
 		radarProblem(w, 409, err.Error())

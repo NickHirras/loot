@@ -55,6 +55,8 @@
   let error = $state('')
   let removeID = $state('')
   let editID = $state('')
+  let editURL = $state('')
+  let editCountry = $state('')
   let destination = $state<string>()
   let related = $state('')
   let products = $state<string[]>([])
@@ -97,6 +99,13 @@
     removeID = remove
     destination = undefined
     error = ''
+  }
+
+  function beginEdit(t: Target) {
+    openAction(t.id)
+    related = t.app
+    editURL = t.url
+    editCountry = t.country
   }
 
   function beginAdd() {
@@ -365,7 +374,25 @@
             </label>
             {@render productPicker(t.app)}
             {#if !board.demo && t.kind !== 'manual'}
-              <small class="wide">{m.radar_identity()}</small>
+              <label class="wide">
+                {m.radar_store_url()}
+                <input type="url" required maxlength="2048" bind:value={editURL}
+                  oninput={(e) => { editCountry = e.currentTarget.value === t.url ? t.country : '' }} />
+              </label>
+              <label class="wide">
+                {m.radar_country()}
+                <input maxlength="2" pattern="[a-zA-Z]{2}" placeholder={m.radar_country_auto()} bind:value={editCountry} />
+              </label>
+              {#if editURL.trim() !== t.url || (editCountry && editCountry.toUpperCase() !== t.country)}
+                <input type="hidden" name="url" value={editURL} />
+                <input type="hidden" name="country" value={editCountry} />
+                {#key [editURL, editCountry].join('|')}
+                  <label class="wide confirm">
+                    <input type="checkbox" required name="replace_url" value={t.url} />
+                    {m.radar_identity({ country: t.country })}
+                  </label>
+                {/key}
+              {/if}
             {/if}
             {#if error}<p class="wide error" role="alert">{error}</p>{/if}
             <div class="actions wide">
@@ -387,7 +414,7 @@
             {#if !board.demo}
               <a href={t.url} rel="noopener noreferrer" target="_blank">{m.radar_source()} ↗</a>
             {/if}
-            <button disabled={busy} onclick={() => { openAction(t.id); related = t.app }}>{m.fb_edit()}</button>
+            <button disabled={busy} onclick={() => beginEdit(t)}>{m.fb_edit()}</button>
             <button class="error" disabled={busy} onclick={() => openAction('', t.id)}>{m.radar_remove()}</button>
           </div>
         {/if}
@@ -573,6 +600,16 @@
   }
   a {
     color: var(--accent);
+  }
+  .confirm {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 0.6rem;
+  }
+  .confirm input {
+    width: auto;
+    flex-shrink: 0;
   }
   button.primary {
     background: var(--text);

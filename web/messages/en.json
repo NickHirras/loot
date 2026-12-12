@@ -1217,7 +1217,7 @@
   "radar_explain": "How to read these signals",
   "radar_followers": "Followers",
   "radar_history": "Observations",
-  "radar_identity": "History belongs to this listing and country. Use Add to Radar to track a different link or country separately.",
+  "radar_identity": "If the listing or country changes, delete this watch’s {country} history and start fresh. To keep both, use Add to Radar instead.",
   "radar_imported": "Saved history",
   "radar_inspiration": "Inspiration",
   "radar_intro": "Paste an Apple App Store or Google Play link once. Loot checks ratings and price daily and flags changes in momentum.",

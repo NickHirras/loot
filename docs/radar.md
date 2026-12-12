@@ -22,7 +22,7 @@ Channels and ads have no built-in Radar collector. Choose **Market changes** and
 
 Older observations remain available under **Saved history**. Existing integrations can still push counts and notes through the HTTP API. Loot never fetches those external links. Use public HTTPS links without credentials or sensitive parameters.
 
-The standard Radar API and read-only MCP tool allow clients to read watch URLs, research notes and recent history. Protect access like your other reports. The report displays the latest 90 observation dates per listing. Choose **Edit** on a card to rename it, change its relationship or move it to another product. History stays intact. Use **Add to Radar** for a different listing or country so the two histories stay separate. **Delete** asks for confirmation, then permanently removes that watch and its local history.
+The standard Radar API and read-only MCP tool allow clients to read watch URLs, research notes and recent history. Protect access like your other reports. The report displays the latest 90 observation dates per listing. Choose **Edit** on a card to rename it, change its relationship or move it to another product. History stays intact. To correct a country, change the two-letter override in **Edit**. Pasting a new link clears the override. Confirm and save to start a new history if the listing or country changes. Loot verifies the new listing first. Failed lookups and duplicates leave the original watch intact. To keep both histories, use **Add to Radar**. **Delete** asks for confirmation, then permanently removes that watch and its local history.
 
 ## HTTP endpoints
 
@@ -33,7 +33,7 @@ Use the same authentication settings as other Loot endpoints. Writes require a w
 | GET | `/api/radar?app=Lumen%20Notes` | Optional product scope. Returns `demo` and `targets` with history, signal, weekly net changes and last count date. |
 | POST | `/api/radar` | Create a watch, returning its `id`. Duplicate product, normalized URL and metric combinations return 409. |
 | POST | `/api/radar/{id}/observations` | JSON with optional UTC `day` (YYYY-MM-DD, default today), optional nonnegative integer `value` for manual targets, and optional `note`. Supply at least one note or count. |
-| POST | `/api/radar/{id}` | Update `name`, `app` and `role` together. Use an empty app for an unassigned listing. |
+| POST | `/api/radar/{id}` | Update `name`, `app` and `role` together. Use an empty app for an unassigned listing. To replace an automatic watch, also send the existing canonical URL as `replace_url`, the desired `url` and optional `country`. A changed listing or country replaces the watch and its history and returns 200 with a new `id`. Metadata-only edits preserve history and return 204. |
 | DELETE | `/api/radar/{id}` | Delete a watch and all observations, returning 204. |
 
 The store is inferred from the URL. You can also specify `kind` as `apple` or `googleplay`. Replace these example URLs with the listings you want to track.

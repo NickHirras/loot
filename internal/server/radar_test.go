@@ -192,3 +192,74 @@ func TestRadarEditKeepsHistory(t *testing.T) {
 	}
 	save(item.ID, body, 409)
 }
+
+func TestRadarStorefrontCorrection(t *testing.T) {
+	s := radarTestServer(t, false)
+	h := s.Handler()
+	ctx := t.Context()
+	const link = "https://apps.apple.com/gb/app/id314"
+	old, err := (radarInput{URL: link, App: "Notes", Role: "own"}).target()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Name = "Notes"
+	old.History = []store.RadarPoint{{Day: "2026-01-01", Note: "Original"}}
+	if err := s.Store.AddRadar(ctx, old); err != nil {
+		t.Fatal(err)
+	}
+	client := radarClient
+	t.Cleanup(func() { radarClient = client })
+	calls := 0
+	radarClient = &http.Client{Transport: radarTransport(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.URL.Query().Get("country") == "ca" {
+			return &http.Response{StatusCode: 503, Body: http.NoBody}, nil
+		}
+		if r.URL.String() != "https://itunes.apple.com/lookup?country=us&entity=software&id=314" {
+			t.Fatalf("wrong lookup %s", r.URL)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"results":[{"trackId":314,"trackName":"Notes","userRatingCount":42}]}`))}, nil
+	})}
+	save := func(country, previous string, want int) {
+		t.Helper()
+		body, _ := json.Marshal(map[string]string{"app": "Notes", "name": "Notebook", "role": "own", "country": country, "url": link, "replace_url": previous})
+		req := httptest.NewRequest("POST", "/api/radar/"+old.ID, strings.NewReader(string(body)))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("got %d want %d: %s", w.Code, want, w.Body.String())
+		}
+	}
+	save("US", "", 400)
+	save("gb", link, 204)
+	if calls != 0 {
+		t.Fatal("unexpected lookup")
+	}
+	save("ca", link, 502)
+	save("us", "stale", 409)
+	other, err := (radarInput{URL: link, Country: "US", App: "Notes"}).target()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Store.AddRadar(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	save("US", link, 409)
+	if ok, err := s.Store.DeleteRadar(ctx, other.ID); !ok || err != nil {
+		t.Fatal("delete duplicate", err)
+	}
+	items, err := s.Store.Radar(ctx, "Notes")
+	if err != nil || len(items) != 1 || items[0].ID != old.ID || len(items[0].History) != 1 || items[0].History[0].Note != "Original" {
+		t.Fatal("lost original history", items, err)
+	}
+	save("us", link, 200)
+	items, err = s.Store.Radar(ctx, "Notes")
+	if err != nil || len(items) != 1 {
+		t.Fatal("replacement", items, err)
+	}
+	next := items[0]
+	if next.ID == old.ID || next.Name != "Notebook" || next.Role != "own" || next.URL != other.URL || next.Country != "US" || len(next.History) != 1 || next.History[0].Note != "" || next.History[0].Value == nil || *next.History[0].Value != 42 {
+		t.Fatal("wrong history", next)
+	}
+}

@@ -61,7 +61,7 @@ Read [how the brief works](docs/brief.md) for the thresholds, time windows, scen
 
 [![Radar compares weekly gains in public ratings and marks a new release](docs/screenshots/radar.png)](docs/screenshots/radar.png)
 
-Choose **Radar → Add to Radar** and paste an Apple App Store or Google Play link. Loot detects the store and checks the listing daily. Add your own listing in the same store and country for a direct comparison.
+Choose **Radar → Add to Radar** and paste an Apple App Store or Google Play link. Loot detects the store and checks the listing daily. Add your own listing in the same store and country for a direct comparison. If the country is wrong, choose **Edit**, change the two-letter code and confirm before saving. Changing the storefront starts a fresh history.
 
 Loot tracks public rating counts, stars and download price where available. Apple listings also include version changes. Once it has observations on three weekly boundaries it can flag acceleration. A jump in ratings tells you where to look. Competitor sales, installs and profit remain unknown.
 
@@ -109,7 +109,7 @@ docker run -d --name loot --restart unless-stopped \
   -p 127.0.0.1:8080:8080 \
   -v loot-data:/data \
   -v "$HOME/.config/loot:/etc/loot:ro" \
-  ghcr.io/nickhirras/loot:0.8.4 serve --config /etc/loot/loot.yaml
+  ghcr.io/nickhirras/loot:0.8.5 serve --config /etc/loot/loot.yaml
 ```
 
 The image supports Linux amd64 and arm64. Pin a version for predictable upgrades. Back up the SQLite database with its online backup API or stop Loot before copying the data directory. Keep configuration and credentials in a separate private backup. Reuse the data volume when replacing the container. Check `/api/healthz` and source status after restarting.
