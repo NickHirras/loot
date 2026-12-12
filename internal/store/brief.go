@@ -117,3 +117,50 @@ func (s *Store) BriefSocialCoverage(ctx context.Context, baseline, middle, end s
 		)`, append([]any{baseline, middle, end, end}, args...)...).Scan(&complete)
 	return complete == 1, err
 }
+
+// ActivityReading keeps distinct source windows separate. Active devices on
+// Play, weekly Snap devices and active users in an SDK can overlap.
+type ActivityReading struct {
+	Source     string             `json:"source"`
+	AsOf       string             `json:"as_of"`
+	Basis      core.AudienceBasis `json:"basis"`
+	WindowDays int                `json:"window_days,omitempty"`
+	Count      int                `json:"count"`
+	MRR        *float64           `json:"-"`
+	Currency   string             `json:"-"`
+}
+
+// BriefActivity uses only completed days. Prefer a reported total over
+// adding country rows, and never add successive snapshots together.
+func (s *Store) BriefActivity(ctx context.Context, end time.Time) (map[string][]ActivityReading, error) {
+	scope, args := s.scopeStrict("e")
+	rows, err := s.q.QueryContext(ctx, `
+		WITH readings AS (
+		 SELECT e.product,e.source,e.app,e.day,
+		  COALESCE(MAX(CASE WHEN country='' THEN quantity END),SUM(quantity)) AS n,
+		  COALESCE(MAX(json_extract(payload,'$.window_days')),0) AS days,
+		  CASE WHEN source='revenuecat' AND COUNT(*)=1 THEN MAX(json_extract(payload,'$.mrr')) END AS mrr,
+		  COALESCE(MAX(json_extract(payload,'$.mrr_currency')),'') AS currency,
+		  ROW_NUMBER() OVER (PARTITION BY e.product,e.source,e.app ORDER BY e.day DESC) AS recency
+		 FROM events e WHERE kind='audience' AND product<>'' AND day BETWEEN ? AND ?`+scope+`
+		 GROUP BY e.product,e.source,e.app,e.day
+		)
+		SELECT product,source,day,n,days,mrr,currency FROM readings
+		WHERE recency=1 ORDER BY product,source,app`,
+		append([]any{core.DayOf(end.AddDate(0, 0, 1-audienceRecencyDays)), core.DayOf(end)}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]ActivityReading{}
+	for rows.Next() {
+		var a ActivityReading
+		var product string
+		if err := rows.Scan(&product, &a.Source, &a.AsOf, &a.Count, &a.WindowDays, &a.MRR, &a.Currency); err != nil {
+			return nil, err
+		}
+		a.Basis = core.AudienceBasisFor(a.Source)
+		out[product] = append(out[product], a)
+	}
+	return out, rows.Err()
+}

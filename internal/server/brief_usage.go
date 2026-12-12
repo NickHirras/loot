@@ -70,6 +70,7 @@ func (a *Business) usage(days []store.UsageDay, b *Brief, end time.Time) {
 func (b *Brief) usageTotals() {
 	if len(b.Apps) == 1 {
 		b.Total.Usage = b.Apps[0].Usage
+		b.Total.Activity = b.Apps[0].Activity
 	}
 	var mrr, previous float64
 	n, paired := 0, 0

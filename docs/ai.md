@@ -87,12 +87,11 @@ and data from other reports are optional.
 | Plan | Up to 3 business context entries first, then recent entries up to 10 total. Global context is available within app scopes. |
 | Radar | Public metric changes and freshness for up to 12 targets, excluding saved URLs and notes |
 | Reviews | Up to 12 recent review excerpts from the last 90 days across stores in the selected scope |
-| Competitor reviews | Up to 12 lines explicitly tagged `Review:` on competitor targets in [Radar](radar.md) |
+| Competitor reviews (API only) | Up to 12 lines explicitly tagged `Review:` on competitor targets in [Radar](radar.md) |
 
-To compare feedback, add an anonymized observation such as
-`Review: The timer is easy to start but hard to pause.` to a competitor.
-Use one tagged line per excerpt. Open **Compare reviews** and select both
-review sources. Saved competitor excerpts are a hand-picked sample. Their
+Choose **Market changes** to analyze public ratings trends. Apple lookups
+provide ratings. They do not collect written competitor reviews. The HTTP API still supports
+`peer_reviews` for previously saved or externally supplied excerpts. Their
 observation dates can differ from publication dates.
 
 Review excerpts are limited to 360 characters each. The review author, device,

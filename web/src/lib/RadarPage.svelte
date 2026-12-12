@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
+  import { withApp } from './route.svelte'
   import { m } from '../paraglide/messages'
-  import { getJSON, postJSON, request } from './api'
+  import { fetchApps, getJSON, postJSON, request } from './api'
   import { scope } from './scope.svelte'
   import { dayLabel, integer } from './types'
 
@@ -33,7 +35,7 @@
     id: string
     name: string
     app: string
-    kind: 'apple' | 'manual'
+    kind: 'apple' | 'googleplay' | 'manual'
     country: string
     role: keyof typeof roles
     metric: keyof typeof metrics
@@ -49,16 +51,25 @@
 
   let board = $state<Board>()
   let adding = $state(false)
-  let kind = $state('apple')
   let busy = $state(false)
   let error = $state('')
   let removeID = $state('')
   let editID = $state('')
+  let destination = $state<string>()
+  let related = $state('')
+  let products = $state<string[]>([])
+
+  // The header filters the board, never the list of possible assignments.
+  onMount(() => {
+    void fetchApps().then((data) => {
+      products = data.products.map((p) => p.name)
+    }).catch(() => {
+      // Fall back to the names in the stats report.
+    })
+  })
   let sequence = 0
 
-  const today = () => new Date().toISOString().slice(0, 10)
   const change = (n: number | null) => (n === null ? '—' : (n > 0 ? '+' : '') + integer(n))
-  const fields = (form: HTMLFormElement) => Object.fromEntries(new FormData(form))
   const message = (e: unknown) => (e instanceof Error ? e.message : m.radar_error())
 
   async function load(app: string) {
@@ -68,19 +79,34 @@
       const data = await getJSON<Board>('/api/radar?app=' + encodeURIComponent(app))
       if (seq !== sequence) return
       board = data
-      if (data.demo) kind = 'manual'
     } catch (e) {
       if (seq === sequence) error = message(e)
     }
   }
   $effect(() => {
     adding = false
-    removeID = editID = ''
+    editID = removeID = ''
+    destination = undefined
     board = undefined
     void load(scope.current)
   })
 
-  async function mutate(path: string, payload?: object) {
+  function openAction(edit = '', remove = '') {
+    adding = false
+    editID = edit
+    removeID = remove
+    destination = undefined
+    error = ''
+  }
+
+  function beginAdd() {
+    openAction()
+    related = scope.current
+    adding = true
+  }
+
+  async function mutate(path: string, payload?: Record<string, FormDataEntryValue>) {
+    if (busy) return
     busy = true
     error = ''
     const current = scope.current
@@ -91,8 +117,10 @@
         if (!res.ok) throw new Error((await res.json()).error || res.statusText)
       }
       if (scope.current !== current) return
-      adding = false
-      removeID = editID = ''
+      openAction()
+      if (current && payload && typeof payload.app === 'string' && payload.app !== current) {
+        destination = payload.app
+      }
       await load(current)
     } catch (e) {
       if (scope.current === current) error = message(e)
@@ -103,10 +131,10 @@
 
   // Compare the same public rating counts in the same storefront and week.
   function comparisons(t: Target, targets: Target[]) {
-    if (!t.app || t.role === 'own' || t.kind !== 'apple' || t.weekly === null) return []
+    if (!t.app || t.role === 'own' || t.kind === 'manual' || t.weekly === null) return []
     return targets.filter(
       (o) =>
-        o.kind === 'apple' &&
+        o.kind === t.kind &&
         o.role === 'own' &&
         o.app === t.app &&
         o.country === t.country &&
@@ -129,7 +157,7 @@
     }
   }
 
-  // Use real calendar spacing, including gaps in manually entered data.
+  // Use real calendar spacing, including days when a lookup failed.
   function trend(points: Reading[]) {
     const dates = points.map((p) => Date.parse(p.day))
     const counts = points.map((p) => p.value!)
@@ -143,24 +171,39 @@
   }
 </script>
 
+{#snippet productPicker(existing: string)}
+  <label>
+    {m.radar_app()}
+    <select name="app" bind:value={related}>
+      <option value="">{m.radar_none()}</option>
+      {#each [...new Set([existing, scope.current, ...products, ...scope.products])].filter(Boolean) as product (product)}
+        <option value={product}>{product}</option>
+      {/each}
+    </select>
+  </label>
+{/snippet}
+
 <main>
   <header>
     <h1>{m.radar_title()}</h1>
-    {#if board}
+    {#if board && !board.demo}
       <button
         class="primary"
         disabled={busy}
-        onclick={() => {
-          adding = !adding
-          error = ''
-        }}
+        onclick={() => adding ? openAction() : beginAdd()}
       >
         {adding ? m.radar_cancel() : '+ ' + m.radar_add()}
       </button>
     {/if}
   </header>
   <p class="intro">{m.radar_intro()}</p>
-  {#if error}
+  {#if destination !== undefined}
+    <p role="status" class="comparison">
+      {m.radar_moved()}
+      <a href={withApp('#/radar', destination)}>{destination || m.scope_all_apps()} →</a>
+    </p>
+  {/if}
+  {#if error && !editID && !removeID}
     <p class="error" role="alert">
       {error}
       {#if !board}<button onclick={() => load(scope.current)}>{m.radar_retry()}</button>{/if}
@@ -175,15 +218,18 @@
         class="add"
         onsubmit={(e) => {
           e.preventDefault()
-          void mutate('', fields(e.currentTarget))
+          void mutate('', Object.fromEntries(new FormData(e.currentTarget)))
         }}
       >
-        <label>
-          {m.radar_track()}
-          <select name="kind" bind:value={kind}>
-            <option value="apple" disabled={board.demo}>{m.radar_auto()}</option>
-            <option value="manual">{m.radar_manual()}</option>
-          </select>
+        <label class="wide">
+          {m.radar_store_url()}
+          <input
+            required
+            name="url"
+            type="url"
+            maxlength="2048"
+            placeholder={m.radar_url_example()}
+          />
         </label>
         <label>
           {m.radar_role()}
@@ -191,44 +237,12 @@
             {#each Object.entries(roles) as [key, text]}<option value={key}>{text()}</option>{/each}
           </select>
         </label>
+        {@render productPicker('')}
         <label class="wide">
-          {m.radar_url()}
-          <input
-            required
-            name="url"
-            type="url"
-            maxlength="2048"
-            placeholder={kind === 'apple' ? 'https://apps.apple.com/us/app/…' : 'https://…'}
-          />
+          {m.radar_country()}
+          <input name="country" maxlength="2" pattern="[a-zA-Z]{2}" placeholder={m.radar_country_auto()} />
         </label>
-        <label>
-          {m.radar_app()}
-          <select name="app" value={scope.current}>
-            {#if !scope.current}<option value="">{m.radar_none()}</option>{/if}
-            {#each scope.current ? [scope.current] : scope.products as product}<option value={product}>
-                {product}
-              </option>{/each}
-          </select>
-        </label>
-        {#if kind === 'apple'}
-          <label>
-            {m.radar_country()}<input
-              name="country"
-              maxlength="2"
-              pattern="[a-zA-Z][a-zA-Z]"
-              placeholder="US"
-            />
-          </label>
-        {:else}
-          <label>
-            {m.radar_metric()}
-            <select name="metric">
-              {#each Object.entries(metrics) as [key, text]}<option value={key}>{text()}</option>{/each}
-            </select>
-          </label>
-          <label class="wide">{m.radar_label()}<input name="name" maxlength="200" /></label>
-        {/if}
-        <p class="wide">{kind === 'apple' ? m.radar_apple_hint() : m.radar_manual_hint()}</p>
+        <p class="wide">{m.radar_store_hint()}</p>
         <div class="wide end">
           <button class="primary" disabled={busy}>{busy ? m.radar_wait() : m.radar_add()}</button>
         </div>
@@ -236,16 +250,18 @@
     {/if}
     {#if board.targets.length}
       <div class="actions research">
-        <a href={scope.link('#/ask?preset=compare')}>{m.ask_compare()} ↗</a>
+        <a href={scope.link('#/ask?preset=radar')}>{m.ask_market()} ↗</a>
         <details class="method">
           <summary>{m.radar_explain()}</summary>
           <p>{m.radar_method()}</p>
         </details>
       </div>
-    {:else if !adding}
+    {:else if board.demo && scope.active}
+      <div class="empty"><a href="#/radar">{m.scope_all_apps()} →</a></div>
+    {:else if !adding && !board.demo}
       <div class="empty">
         <p>{m.radar_empty()}</p>
-        <button onclick={() => (adding = true)}>{m.radar_add()}</button>
+        <button onclick={beginAdd}>{m.radar_add()}</button>
       </div>
     {/if}
     {#each [...board.targets].sort((a, b) => Number(b.signal === 'accelerating') - Number(a.signal === 'accelerating')) as t (t.id)}
@@ -258,15 +274,16 @@
           <div>
             <div class="meta">
               {roles[t.role]()}
-              {t.app ? '· ' + t.app : ''} · {t.kind === 'apple'
-                ? m.radar_auto() + ' · ' + t.country
-                : m.radar_manual()}
+              {t.app ? '· ' + t.app : ''} · {t.kind === 'manual'
+                ? m.radar_imported()
+                : (t.kind === 'googleplay' ? m.radar_play() : m.radar_auto()) + ' · ' + t.country}
             </div>
             <h2>{t.name}</h2>
           </div>
           <span class="signal" class:active={t.signal === 'accelerating'}>{signals[t.signal]()}</span>
         </div>
         {#if t.error}<p class="error" role="alert">{t.error}</p>{/if}
+        {#if t.kind === 'googleplay'}<small>{m.radar_play_note()}</small>{/if}
         <div class="data">
           <div>
             <small>{metrics[t.metric]()}</small><strong>
@@ -328,69 +345,50 @@
             {:else}<p>{m.radar_empty_history()}</p>{/each}
           </div>
         </details>
-        <div class="actions">
-          <button
-            disabled={busy}
-            onclick={() => {
-              editID = editID === t.id ? '' : t.id
-              removeID = ''
-              error = ''
-            }}
-          >
-            {editID === t.id ? m.radar_cancel() : m.radar_new()}
-          </button>
-          {#if !board.demo || !t.url.startsWith('https://demo.invalid/')}
-            <a href={t.url} rel="noopener noreferrer" target="_blank">{m.radar_source()} ↗</a>
-          {/if}
-          <button
-            class="subtle"
-            disabled={busy}
-            onclick={() => {
-              removeID = t.id
-              editID = ''
-              error = ''
-            }}
-          >
-            {m.radar_remove()}
-          </button>
-        </div>
         {#if editID === t.id}
           <form
+            class="edit"
             onsubmit={(e) => {
               e.preventDefault()
-              const data = fields(e.currentTarget)
-              void mutate('/' + t.id + '/observations', {
-                ...data,
-                value: data.value ? Number(data.value) : null,
-              })
+              void mutate('/' + t.id, Object.fromEntries(new FormData(e.currentTarget)))
             }}
           >
-            <label>
-              {m.radar_day()}<input required type="date" name="day" max={today()} value={today()} />
-            </label>
-            {#if t.kind === 'manual'}
-              <label>
-                {m.radar_count()}<input type="number" name="value" min="0" max="1000000000000" step="1" />
-              </label>
-              <small class="wide">{m.radar_replace()}</small>
-            {/if}
             <label class="wide">
-              {m.radar_note()}<textarea
-                required={t.kind === 'apple'}
-                name="note"
-                maxlength="3000"
-                placeholder={m.radar_placeholder()}></textarea>
+              {m.radar_name()}
+              <input name="name" required maxlength="512" value={t.name} />
             </label>
-            {#if error}<p class="wide error">{error}</p>{/if}
-            <div class="wide end"><button class="primary" disabled={busy}>{m.radar_save()}</button></div>
+            <label>
+              {m.radar_role()}
+              <select name="role" value={t.role}>
+                {#each Object.entries(roles) as [key, text]}<option value={key}>{text()}</option>{/each}
+              </select>
+            </label>
+            {@render productPicker(t.app)}
+            {#if !board.demo && t.kind !== 'manual'}
+              <small class="wide">{m.radar_identity()}</small>
+            {/if}
+            {#if error}<p class="wide error" role="alert">{error}</p>{/if}
+            <div class="actions wide">
+              <button type="submit" class="primary" disabled={busy}>{m.fb_save()}</button>
+              <button type="button" disabled={busy} onclick={() => openAction()}>{m.radar_cancel()}</button>
+            </div>
           </form>
         {:else if removeID === t.id}
           <div class="actions">
-            <p>{m.radar_confirm()}</p>
-            <button disabled={busy} onclick={() => (removeID = '')}>{m.radar_cancel()}</button>
+            <p class="wide" role="alert">{m.radar_confirm({ name: t.name })}</p>
+            {#if error}<p class="error" role="alert">{error}</p>{/if}
+            <button disabled={busy} onclick={() => openAction()}>{m.radar_cancel()}</button>
             <button class="error" disabled={busy} onclick={() => mutate('/' + t.id)}>
               {m.radar_delete()}
             </button>
+          </div>
+        {:else}
+          <div class="actions manage">
+            {#if !board.demo}
+              <a href={t.url} rel="noopener noreferrer" target="_blank">{m.radar_source()} ↗</a>
+            {/if}
+            <button disabled={busy} onclick={() => { openAction(t.id); related = t.app }}>{m.fb_edit()}</button>
+            <button class="error" disabled={busy} onclick={() => openAction('', t.id)}>{m.radar_remove()}</button>
           </div>
         {/if}
       </article>
@@ -434,8 +432,7 @@
   p,
   small,
   .meta,
-  label,
-  .subtle {
+  label {
     color: var(--text-dim);
   }
   .intro {
@@ -510,10 +507,16 @@
   .actions {
     font-size: 0.84rem;
   }
-  .subtle {
-    margin-left: auto;
-    background: transparent;
-    border-color: transparent;
+  .manage,
+  .edit {
+    border-top: 1px solid var(--border);
+    padding-top: 0.8rem;
+  }
+  .manage a {
+    margin-inline-end: auto;
+  }
+  .actions button {
+    min-height: 36px;
   }
   summary {
     cursor: pointer;
@@ -558,8 +561,7 @@
     gap: 0.3rem;
   }
   input,
-  select,
-  textarea {
+  select {
     font: inherit;
     width: 100%;
     min-width: 0;
@@ -568,10 +570,6 @@
     background: var(--bg);
     border: 1px solid var(--border);
     color: var(--text);
-  }
-  textarea {
-    min-height: 5rem;
-    resize: vertical;
   }
   a {
     color: var(--accent);

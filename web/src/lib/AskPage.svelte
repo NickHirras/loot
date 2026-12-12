@@ -11,7 +11,6 @@
     { label: m.ask_explain, prompt: m.ask_explain_prompt, source: '' },
     { label: m.ask_week, prompt: m.ask_week_prompt, source: '' },
     { label: m.ask_feedback, prompt: m.ask_feedback_prompt, source: 'reviews' },
-    { label: m.ask_compare, prompt: m.ask_compare_prompt, source: 'compare' },
     { label: m.ask_market, prompt: m.ask_market_prompt, source: 'radar' },
     { label: m.ask_plan, prompt: m.ask_plan_prompt, source: 'plan' },
   ]
@@ -28,7 +27,6 @@
   let plan = $state(false)
   let radar = $state(false)
   let reviews = $state(false)
-  let peerReviews = $state(false)
   let error = $state('')
   let preview = $state<Preview>()
   let copied = $state(false)
@@ -51,8 +49,7 @@
     question = text
     plan = source === 'plan'
     radar = source === 'radar'
-    reviews = source === 'reviews' || source === 'compare'
-    peerReviews = source === 'compare'
+    reviews = source === 'reviews'
   }
 
   // Deep links can prefill the question only. They can never add optional
@@ -97,7 +94,6 @@
           plan,
           reviews,
           radar,
-          peer_reviews: peerReviews,
           digest: preview?.digest,
         }),
         signal: ctrl.signal,
@@ -185,11 +181,8 @@
       <label><input type="checkbox" bind:checked={plan} onchange={clearResult} />{m.ask_notes()}</label>
       <label><input type="checkbox" bind:checked={radar} onchange={clearResult} />{m.ask_radar()}</label>
       <label><input type="checkbox" bind:checked={reviews} onchange={clearResult} />{m.ask_reviews()}</label>
-      <label>
-        <input type="checkbox" bind:checked={peerReviews} onchange={clearResult} />{m.ask_peer_reviews()}
-      </label>
-      {#if peerReviews || question === m.ask_compare_prompt()}<span class="small">
-          {m.ask_peer_hint()}
+      {#if !radar && question === m.ask_market_prompt()}<span class="small">
+          {m.ask_market_hint()}
         </span>{/if}
       {#if !reviews && question === m.ask_feedback_prompt()}<span class="small">
           {m.ask_feedback_hint()}
@@ -243,7 +236,7 @@
         <b>{m.ask_sources()}</b>
         <a href={scope.link('#/')}>{m.ask_source_brief()}</a>
         {#if reviews}<a href={scope.link('#/reviews')}>{m.ask_source_reviews()}</a>{/if}
-        {#if radar || peerReviews}<a href={scope.link('#/radar')}>{m.ask_source_radar()}</a>{/if}
+        {#if radar}<a href={scope.link('#/radar')}>{m.ask_source_radar()}</a>{/if}
         {#if plan}<a href={scope.link('#/plan')}>{m.ask_source_plan()}</a>{/if}
       </div>
     </section>

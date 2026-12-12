@@ -20,9 +20,23 @@ type PlanItem struct {
 	Done     bool    `json:"done"`
 }
 
-func (s *Store) PlanItems(ctx context.Context, app string) ([]PlanItem, error) {
-	rows, err := s.q.QueryContext(ctx, `SELECT id,app,kind,day,title,note,outcome,amount,currency,done FROM plan_items
- WHERE ?='' OR app=? OR (app='' AND kind='context') ORDER BY day DESC,id DESC`, app, app)
+// GitHub release events are read-only timeline entries. Negative IDs keep
+// their comparisons separate from persisted, editable plan item IDs.
+func (s *Store) PlanItems(ctx context.Context, app, since, through string) ([]PlanItem, error) {
+	rows, err := s.q.QueryContext(ctx, `
+ WITH releases AS (
+    SELECT -rowid AS id,product AS app,day,substr(json_extract(payload,'$.tag'),1,150) AS tag
+    FROM events
+    WHERE source='github' AND kind='release' AND product<>'' AND day BETWEEN ? AND ?
+      AND (?='' OR product=?) AND COALESCE(json_extract(payload,'$.prerelease'),0)=0
+      AND json_extract(payload,'$.tag')<>''
+    ORDER BY day DESC,rowid DESC LIMIT 50
+ )
+ SELECT id,app,kind,day,title,note,outcome,amount,currency,done FROM plan_items
+ WHERE ?='' OR app=? OR (app='' AND kind='context')
+ UNION ALL
+ SELECT id,app,'release',day,tag,'','',0,'',1 FROM releases
+ ORDER BY day DESC,id DESC`, since, through, app, app, app, app)
 	if err != nil {
 		return nil, err
 	}

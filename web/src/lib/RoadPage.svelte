@@ -396,8 +396,32 @@
 
   // --------------------------------------------------------------------- ads
 
-  let target = $state<number | undefined>()
   const ads = $derived([...(report?.ads ?? [])].sort((a, b) => b.spend - a.spend))
+
+  // Compare with the other tracked ads on this platform in the same report.
+  // Include their spend even when an individual ad had zero results.
+  const benchmarks = $derived.by(() => {
+    const sums = new Map<string, { spend: number; results: number }>()
+    for (const ad of ads) {
+      if (!ad.tracked || ad.spend <= 0) continue
+      const total = sums.get(ad.source) ?? { spend: 0, results: 0 }
+      total.spend += ad.spend
+      total.results += ad.conversions
+      sums.set(ad.source, total)
+    }
+    return sums
+  })
+
+  function costComparison(ad: FunnelAd): string {
+    if (!ad.tracked) return m.fb_fix()
+    if (!ad.conversions) return m.fb_noresult()
+    const total = benchmarks.get(ad.source)
+    if (!total || ad.conversions < 5 || total.results - ad.conversions < 5) return m.fb_sample()
+    const other = (total.spend - ad.spend) / (total.results - ad.conversions)
+    const difference = Math.round(100 * (ad.spend / ad.conversions / other - 1))
+    if (!difference) return m.fb_equal()
+    return difference > 0 ? m.fb_higher({ n: difference }) : m.fb_lower({ n: -difference })
+  }
 
   function statusLabel(status: string): string {
     switch (status.toUpperCase()) {
@@ -578,13 +602,13 @@
     {#if ads.length}
       <section class="card decisions">
         <h3>{m.fb_efficiency({result:conversionInline})}</h3>
-        <label>{m.fb_limit({code})} <input type="number" min="0.01" step="0.01" placeholder="—" bind:value={target}/></label>
+        <small>{m.fb_benchmark()}</small>
         {#each ads.filter(a=>a.spend>0) as ad}
           {@const cost=ad.tracked && ad.conversions>0 ? ad.spend/ad.conversions:null}
           <div class="judgment">
             <strong>{ad.ad || ad.ad_id}</strong>
             <span>{cost==null?'—':money(cost)}</span>
-            <span>{!ad.tracked?m.fb_fix():cost==null?m.fb_noresult():!target||target<=0?m.fb_settarget():cost>target?m.fb_over():m.fb_under()}</span>
+            <span>{costComparison(ad)}</span>
           </div>
         {/each}
         <small>{m.fb_attribution()}</small>
@@ -1300,8 +1324,7 @@
   .note.error {
     color: var(--cursed);
   }
-  .decisions label,.decisions small {color:var(--text-dim)}
-  .decisions input {color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:.45rem;width:7rem}
+  .decisions small {color:var(--text-dim)}
   .judgment {display:grid;grid-template-columns:1fr 6rem 2fr;gap:.6rem;font-size:.86rem;margin:.75rem 0;overflow-wrap:anywhere}
   @media(max-width:600px){.judgment{grid-template-columns:1fr 5rem}.judgment span:last-child{grid-column:1/-1}}
 </style>

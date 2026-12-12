@@ -23,11 +23,11 @@ type Plan struct {
 }
 
 func (s *Server) buildPlan(ctx context.Context, app string) (Plan, error) {
-	items, err := s.Store.PlanItems(ctx, app)
+	now := time.Now().UTC()
+	items, err := s.Store.PlanItems(ctx, app, now.AddDate(0, 0, -90).Format(time.DateOnly), now.Format(time.DateOnly))
 	if err != nil {
 		return Plan{}, err
 	}
-	now := time.Now().UTC()
 	days, err := s.Store.Usage(ctx, app, now.AddDate(0, 0, -56).Format(time.DateOnly), now.AddDate(0, 0, -1).Format(time.DateOnly))
 	if err != nil {
 		return Plan{}, err

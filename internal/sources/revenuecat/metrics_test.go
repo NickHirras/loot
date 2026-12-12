@@ -30,7 +30,7 @@ func TestOverviewPollEmitsActiveUsersAudience(t *testing.T) {
 		gotPath = r.URL.Path
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{
-			"object": "list",
+			"object": "list", "currency":"USD",
 			"metrics": [
 				{"object": "metric", "id": "mrr", "value": 42.5},
 				{"object": "metric", "id": "active_users", "value": 87}
@@ -74,6 +74,9 @@ func TestOverviewPollEmitsActiveUsersAudience(t *testing.T) {
 	var payload map[string]any
 	if err := json.Unmarshal(ev.Payload, &payload); err != nil {
 		t.Fatalf("payload: %v", err)
+	}
+	if payload["mrr"] != 42.5 || payload["mrr_currency"] != "USD" {
+		t.Fatalf("missing recurring revenue snapshot: %v", payload)
 	}
 	if payload["covers_android"] != true {
 		t.Errorf("covers_android = %v, want true", payload["covers_android"])

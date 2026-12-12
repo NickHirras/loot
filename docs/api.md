@@ -205,8 +205,9 @@ Where listed, `?app=<product>` scopes a report to one canonical product (matchin
 | `POST /api/plan` | `kind`, `title`, `day`, optional `app`, `note`, `outcome`, `done`, `amount`, `id` | Create or update a context, note, release, experiment, expense or goal. Expenses and goals require a positive amount in the display currency. |
 | `DELETE /api/plan/{id}` | — | Remove a plan entry |
 | `POST /api/usage` | `app`, `day`, `active`, `activated`, `cohort`, `retained`, optional `mrr` in the display `currency` | Replace one app's completed UTC day. The cohort started seven days earlier and retained users returned on this day. Omitting MRR clears that day’s MRR reading. |
-| `POST /api/radar` | `kind`, `url`, optional `app`, `name`, `role`, `country`, `metric` | Add an Apple listing or a manual target with a metric |
+| `POST /api/radar` | `url`, optional `kind`, `app`, `name`, `role`, `country`, `metric` | Add an Apple App Store or Google Play listing, or an external feed |
 | `POST /api/radar/{id}/observations` | `day`, `value` and/or `note` | Add a note or update a manual count |
+| `POST /api/radar/{id}` | `name`, `app`, `role` | Edit watch details while retaining all observations |
 | `DELETE /api/radar/{id}` | — | Remove a target and its observations |
 | `POST /api/ai/prepare` | `question`, optional `plan`, `reviews`, `peer_reviews`, `radar` booleans | Build a [prompt preview](ai.md#http-workflow) for the optional `?app=` scope |
 | `POST /api/ai/ask` | Same body and scope plus preview `digest` | Request an answer from the configured model |

@@ -22,6 +22,7 @@ func (s *Server) registerRadar(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/radar", s.handleRadar)
 	mux.HandleFunc("POST /api/radar", s.createRadar)
 	mux.HandleFunc("POST /api/radar/{id}/observations", s.observeRadar)
+	mux.HandleFunc("POST /api/radar/{id}", s.updateRadar)
 	mux.HandleFunc("DELETE /api/radar/{id}", s.removeRadar)
 }
 
@@ -81,6 +82,12 @@ func (in radarInput) target() (store.RadarTarget, error) {
 	if t.Role != "competitor" && t.Role != "own" && t.Role != "inspiration" {
 		return t, errors.New("Choose a valid relationship")
 	}
+	if t.Kind == "" {
+		t.Kind = "apple"
+		if strings.EqualFold(u.Host, "play.google.com") {
+			t.Kind = "googleplay"
+		}
+	}
 	switch t.Kind {
 	case "manual":
 		switch t.Metric {
@@ -92,26 +99,40 @@ func (in radarInput) target() (store.RadarTarget, error) {
 		if t.Name == "" {
 			t.Name = u.Hostname()
 		}
-	case "apple":
+		return t, nil
+	case "apple", "googleplay":
+	default:
+		return t, errors.New("Unsupported tracking method")
+	}
+	t.Country = strings.ToUpper(strings.TrimSpace(in.Country))
+	if t.Kind == "googleplay" {
+		id, err := playPackageID(u)
+		if err != nil {
+			return t, err
+		}
+		if t.Country == "" {
+			t.Country = strings.ToUpper(u.Query().Get("gl"))
+		}
+		t.URL = playURL(id, t.Country)
+	} else {
 		m := radarPath.FindStringSubmatch(u.Path)
 		if !strings.EqualFold(u.Host, "apps.apple.com") || m == nil {
-			return t, errors.New("Use an apps.apple.com app link")
+			return t, errors.New("Paste an Apple App Store or Google Play app link")
 		}
-		t.Country = strings.ToUpper(strings.TrimSpace(in.Country))
 		if t.Country == "" {
 			t.Country = strings.ToUpper(m[1])
 		}
-		if t.Country == "" {
-			t.Country = "US"
-		}
-		if !radarCountry.MatchString(t.Country) {
-			return t, errors.New("Use a two-letter country code")
-		}
 		t.AppleID = m[2]
-		t.Metric = "ratings"
+	}
+	if t.Country == "" {
+		t.Country = "US"
+	}
+	if !radarCountry.MatchString(t.Country) {
+		return t, errors.New("Use a two-letter country code")
+	}
+	t.Metric = "ratings"
+	if t.Kind == "apple" {
 		t.URL = "https://apps.apple.com/" + strings.ToLower(t.Country) + "/app/id" + t.AppleID
-	default:
-		return t, errors.New("Choose Apple or manual tracking")
 	}
 	return t, nil
 }
@@ -126,9 +147,9 @@ func (s *Server) createRadar(w http.ResponseWriter, r *http.Request) {
 		radarProblem(w, 400, err.Error())
 		return
 	}
-	if t.Kind == "apple" {
+	if t.Kind != "manual" {
 		if s.Cfg.Demo.Enabled {
-			radarProblem(w, 400, "Demo mode cannot contact Apple. Use manual tracking.")
+			radarProblem(w, 400, "Demo mode uses sample listings and cannot contact the stores.")
 			return
 		}
 		name, point, err := radarLookup(r.Context(), radarClient, &t)
@@ -147,6 +168,34 @@ func (s *Server) createRadar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 201, map[string]string{"id": t.ID})
+}
+
+func (s *Server) updateRadar(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name string  `json:"name"`
+		App  *string `json:"app"`
+		Role string  `json:"role"`
+	}
+	if !readRadarBody(w, r, &in) {
+		return
+	}
+	in.Name = strings.TrimSpace(in.Name)
+	if in.App == nil || len(*in.App) > 200 || in.Name == "" || len(in.Name) > 512 ||
+		(in.Role != "own" && in.Role != "competitor" && in.Role != "inspiration") {
+		radarProblem(w, 400, "Provide a display name, related product and valid relationship")
+		return
+	}
+	ok, err := s.Store.UpdateRadar(r.Context(), r.PathValue("id"), in.Name, strings.TrimSpace(*in.App), in.Role)
+	switch {
+	case errors.Is(err, store.ErrDuplicateRadar):
+		radarProblem(w, 409, err.Error())
+	case err != nil:
+		s.fail(w, "edit watch", err)
+	case !ok:
+		radarProblem(w, 404, "Unknown watch")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (s *Server) observeRadar(w http.ResponseWriter, r *http.Request) {
@@ -182,7 +231,7 @@ func (s *Server) observeRadar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if kind != "manual" && in.Value != nil {
-		radarProblem(w, 400, "Apple supplies the count. Only notes can be added.")
+		radarProblem(w, 400, "The store supplies the count. Only notes can be added.")
 		return
 	}
 	p := store.RadarPoint{Day: in.Day, Value: in.Value, Note: in.Note}
@@ -210,11 +259,14 @@ func (s *Server) removeRadar(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Only the validated numeric ID and territory ever leave Loot. No outbound
+// Only a validated listing identifier and territory leave Loot. No outbound
 // request follows a user-provided URL or a redirect from the lookup service.
 var radarClient = &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 func radarLookup(ctx context.Context, client *http.Client, t *store.RadarTarget) (string, store.RadarPoint, error) {
+	if t.Kind == "googleplay" {
+		return playLookup(ctx, client, t)
+	}
 	var p store.RadarPoint
 	q := url.Values{"country": {strings.ToLower(t.Country)}, "id": {t.AppleID}, "entity": {"software"}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://itunes.apple.com/lookup?"+q.Encode(), nil)
@@ -257,7 +309,7 @@ func radarLookup(ctx context.Context, client *http.Client, t *store.RadarTarget)
 	return "", p, errors.New("Listing not found in that storefront")
 }
 
-// RunRadar polls only explicitly added Apple IDs, one daily observation per
+// RunRadar polls only explicitly added store listings, one daily observation per
 // UTC date. A failed lookup preserves history and retries the following hour.
 func (s *Server) RunRadar(ctx context.Context) {
 	if s.Cfg.Demo.Enabled {
@@ -311,41 +363,35 @@ func (s *Server) pollRadar(ctx context.Context, client *http.Client) error {
 }
 
 func (s *Server) seedRadar(ctx context.Context) error {
-	const key = "demo-radar-v1"
+	const key = "demo-radar-v2"
 	if b, err := s.Store.GetSourceState(ctx, key); b != nil || err != nil {
 		return err
 	}
 	now := time.Now().UTC()
 	for i, card := range []struct {
-		title, role, app, metric string
-		start, prior, weekly     int
+		title, role, kind    string
+		start, prior, weekly int
 	}{
-		{"Lumen Notes", "own", "Lumen Notes", "ratings", 845, 21, 28},
-		{"Sunbeam Journal", "competitor", "Lumen Notes", "ratings", 132, 7, 56},
-		{"The Shipping Log", "inspiration", "Personal Brand", "subscribers", 2500, 84, 49},
+		{"Lumen Notes", "own", "apple", 845, 21, 28},
+		{"Sunbeam Journal", "competitor", "apple", 132, 7, 56},
+		{"Leafpad Daily", "competitor", "googleplay", 267, 14, 17},
 	} {
-		t := store.RadarTarget{ID: core.NewID(), Name: card.title, Role: card.role, App: card.app, Metric: card.metric, URL: fmt.Sprintf("https://demo.invalid/%d", i), Kind: "manual"}
-		if t.Metric == "ratings" {
-			t.Kind = "apple"
-			t.Country = "US"
+		t := store.RadarTarget{
+			ID: core.NewID(), Name: card.title, Role: card.role, App: "Lumen Notes",
+			Metric: "ratings", Kind: card.kind, Country: "US", URL: fmt.Sprintf("https://demo.invalid/%d", i),
 		}
 		for day := 0; day <= 14; day++ {
 			n := card.start + min(day, 7)*card.prior/7 + max(day-7, 0)*card.weekly/7
-			p := store.RadarPoint{Day: now.AddDate(0, 0, day-14).Format(time.DateOnly), Value: &n}
-			if t.Kind == "apple" {
-				rating := 4.8 - float64(i)*0.2
-				p.Rating = &rating
-				p.Price = "Free"
-				p.Version = "1.2"
-				if i == 1 && day >= 7 {
-					p.Version = "1.3"
-				}
-				if i == 1 && day == 11 {
-					p.Note = "Review: Recording a voice memo is quick, but I cannot find it again in search."
-				}
-				if i == 1 && day == 7 {
-					p.Note = "New voice capture feature. Check which workflows early reviews mention."
-				}
+			rating := 4.8 - float64(i)*0.2
+			p := store.RadarPoint{
+				Day: now.AddDate(0, 0, day-14).Format(time.DateOnly), Value: &n,
+				Rating: &rating, Price: "Free", Version: "1.2",
+			}
+			if card.kind == "googleplay" {
+				p.Version = ""
+				p.Price = "USD 0"
+			} else if i == 1 && day >= 7 {
+				p.Version = "1.3"
 			}
 			t.History = append(t.History, p)
 		}

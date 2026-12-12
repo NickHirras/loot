@@ -79,11 +79,11 @@ func (s *Store) RadarKind(ctx context.Context, id string) (string, error) {
 	return kind, err
 }
 
-// RadarDue returns only the three identifiers needed by the Apple poller.
-// A note written before the poll should not count as an Apple snapshot.
+// RadarDue returns identifiers for automatic listings only.
+// A note written before the poll should not count as a store snapshot.
 func (s *Store) RadarDue(ctx context.Context, day string) ([]RadarTarget, error) {
-	rows, err := s.q.QueryContext(ctx, `SELECT id, apple_id, country FROM radar_targets t
-		WHERE kind = 'apple' AND apple_id <> '' AND NOT EXISTS (
+	rows, err := s.q.QueryContext(ctx, `SELECT id, apple_id, country, kind, url FROM radar_targets t
+		WHERE ((kind = 'apple' AND apple_id <> '') OR kind = 'googleplay') AND NOT EXISTS (
 			SELECT 1 FROM radar_points p WHERE p.target=t.id AND p.day=?
 			AND (p.value IS NOT NULL OR p.rating IS NOT NULL OR p.price<>'' OR p.version<>'')
 		) ORDER BY id`, day)
@@ -94,7 +94,7 @@ func (s *Store) RadarDue(ctx context.Context, day string) ([]RadarTarget, error)
 	var due []RadarTarget
 	for rows.Next() {
 		var t RadarTarget
-		if err := rows.Scan(&t.ID, &t.AppleID, &t.Country); err != nil {
+		if err := rows.Scan(&t.ID, &t.AppleID, &t.Country, &t.Kind, &t.URL); err != nil {
 			return nil, err
 		}
 		due = append(due, t)
@@ -105,6 +105,24 @@ func (s *Store) RadarDue(ctx context.Context, day string) ([]RadarTarget, error)
 func (s *Store) SetRadarError(ctx context.Context, id, message string) error {
 	_, err := s.q.ExecContext(ctx, `UPDATE radar_targets SET last_error=? WHERE id=?`, message, id)
 	return err
+}
+
+// UpdateRadar changes only metadata. A watch's listing, storefront and
+// metric identify its time series and must never change under existing data.
+func (s *Store) UpdateRadar(ctx context.Context, id, name, app, role string) (bool, error) {
+	result, err := s.q.ExecContext(ctx, `UPDATE OR IGNORE radar_targets SET name=?,app=?,role=? WHERE id=?`, name, app, role, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	if err != nil || n > 0 {
+		return n > 0, err
+	}
+	kind, err := s.RadarKind(ctx, id)
+	if err == nil && kind != "" {
+		return false, ErrDuplicateRadar
+	}
+	return false, err
 }
 
 func (s *Store) DeleteRadar(ctx context.Context, id string) (bool, error) {

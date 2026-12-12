@@ -31,37 +31,39 @@ type Brief struct {
 }
 
 type Business struct {
-	App                  string        `json:"app"`
-	HasLedger            bool          `json:"has_ledger"`
-	RecordedDays         int           `json:"recorded_days"`
-	PreviousRecordedDays int           `json:"previous_recorded_days"`
-	ReportedDays         int           `json:"reported_days"`
-	Revenue              float64       `json:"revenue"`
-	PreviousRevenue      float64       `json:"previous_revenue"`
-	Units                int           `json:"units"`
-	PreviousUnits        int           `json:"previous_units"`
-	Refunds              int           `json:"refunds"`
-	PreviousRefunds      int           `json:"previous_refunds"`
-	Weeks                [8]float64    `json:"weeks"`
-	Sources              []BriefSource `json:"sources"`
-	Comparable           bool          `json:"comparable"`
-	Pace30               *float64      `json:"pace_30"`
-	Active               *int          `json:"active"`
-	PreviousActive       *int          `json:"previous_active"`
-	ActiveAsOf           *string       `json:"active_as_of"`
-	Renewals             *int          `json:"renewals"`
-	Cancellations        *int          `json:"cancellations"`
-	Expirations          *int          `json:"expirations"`
-	NewPurchases         *int          `json:"new_purchases"`
-	Rating               *float64      `json:"rating"`
-	Ratings              int           `json:"ratings"`
-	LowReviews           int           `json:"low_reviews"`
-	Downloads            *int          `json:"downloads"`
-	PreviousDownloads    *int          `json:"previous_downloads"`
-	MRR                  *float64      `json:"mrr"`
-	PreviousMRR          *float64      `json:"previous_mrr"`
-	MRRAsOf              *string       `json:"mrr_as_of"`
-	Usage                *BriefUsage   `json:"usage"`
+	Activity             []store.ActivityReading `json:"activity,omitempty"`
+	MRRSource            string                  `json:"mrr_source,omitempty"`
+	App                  string                  `json:"app"`
+	HasLedger            bool                    `json:"has_ledger"`
+	RecordedDays         int                     `json:"recorded_days"`
+	PreviousRecordedDays int                     `json:"previous_recorded_days"`
+	ReportedDays         int                     `json:"reported_days"`
+	Revenue              float64                 `json:"revenue"`
+	PreviousRevenue      float64                 `json:"previous_revenue"`
+	Units                int                     `json:"units"`
+	PreviousUnits        int                     `json:"previous_units"`
+	Refunds              int                     `json:"refunds"`
+	PreviousRefunds      int                     `json:"previous_refunds"`
+	Weeks                [8]float64              `json:"weeks"`
+	Sources              []BriefSource           `json:"sources"`
+	Comparable           bool                    `json:"comparable"`
+	Pace30               *float64                `json:"pace_30"`
+	Active               *int                    `json:"active"`
+	PreviousActive       *int                    `json:"previous_active"`
+	ActiveAsOf           *string                 `json:"active_as_of"`
+	Renewals             *int                    `json:"renewals"`
+	Cancellations        *int                    `json:"cancellations"`
+	Expirations          *int                    `json:"expirations"`
+	NewPurchases         *int                    `json:"new_purchases"`
+	Rating               *float64                `json:"rating"`
+	Ratings              int                     `json:"ratings"`
+	LowReviews           int                     `json:"low_reviews"`
+	Downloads            *int                    `json:"downloads"`
+	PreviousDownloads    *int                    `json:"previous_downloads"`
+	MRR                  *float64                `json:"mrr"`
+	PreviousMRR          *float64                `json:"previous_mrr"`
+	MRRAsOf              *string                 `json:"mrr_as_of"`
+	Usage                *BriefUsage             `json:"usage"`
 }
 
 type BriefSource struct {
@@ -290,6 +292,30 @@ func (b *Brief) businesses(ctx context.Context, st *store.Store, ledger []store.
 	}
 	for app, rows := range grouped {
 		get(app).usage(rows, b, end)
+	}
+	activity, err := st.BriefActivity(ctx, end)
+	if err != nil {
+		return err
+	}
+	for app, readings := range activity {
+		a := get(app)
+		a.Activity = readings
+		// Prefer an explicit usage integration. Never count the same product's
+		// recurring revenue twice, or mix currencies or multiple projects.
+		if a.MRR != nil {
+			continue
+		}
+		var rc []store.ActivityReading
+		for _, reading := range readings {
+			if reading.Source == "revenuecat" {
+				rc = append(rc, reading)
+			}
+		}
+		if len(rc) == 1 && rc[0].MRR != nil && rc[0].Currency == b.DisplayCurrency {
+			a.MRR = rc[0].MRR
+			a.MRRAsOf = &rc[0].AsOf
+			a.MRRSource = "revenuecat"
+		}
 	}
 	for _, a := range apps {
 		a.finish()

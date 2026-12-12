@@ -22,13 +22,17 @@ The last day normally equals yesterday. If a ledger such as a store or creator p
 
 Recommendations are investigation prompts. Open stability issues, missing ad tracking and large revenue drops take priority over watch items and opportunities. A revenue decline needs at least 10 prior units and a fall of 10% or more. Larger absolute revenue changes are considered first. Refund alerts need at least five refunds, double the prior count, a rise of more than 50% in refunds per unit and at least ten units in each window.
 
-Loot also checks for three or more low reviews, falling day-seven retention, rising landing-page costs and tracked spend with no conversions. The [marketing thresholds](funnel.md) apply to advertising. A quiet final week can merit investigation even when the rest of the month had conversions. A rise in net follows of at least 25% from a base of ten or more can prompt a content experiment.
+Loot also checks for three or more low reviews, falling day-seven retention, rising landing-page costs and tracked spend with no conversions. Marketing compares a tracked ad’s cost per result with total spend divided by total results for other tracked ads on the same platform in the selected period. Both sides need at least five results. Untracked ads are excluded. The [marketing thresholds](funnel.md) apply to advertising. A quiet final week can merit investigation even when the rest of the month had conversions. A rise in net follows of at least 25% from a base of ten or more can prompt a content experiment.
 
 No actions means none of the rules fired on the available data. Check coverage notes before drawing conclusions.
 
 ## Sending aggregate product usage and MRR
 
-Use Apps to enter a daily report, or post a JSON object to `POST /api/usage`. Use the same [authentication](api.md) as other write operations. Use the canonical app name and a completed UTC day. Each request replaces that app’s report for that day, including the optional MRR snapshot. Include all counts when correcting a report.
+Apps reads the latest completed activity snapshot from connected sources within the last 14 days. It shows Google Play active devices, Snapcraft weekly devices and GA4 or RevenueCat active users separately. Their windows can differ and people can appear in several sources. A source total takes precedence over country rows.
+
+When [RevenueCat overview polling](https://www.revenuecat.com/docs/api-v2/charts-and-metrics) returns MRR in the display currency alongside an active user snapshot, Loot uses it for products with one reporting project. This starts with the next successful daily snapshot. A recent MRR snapshot from the usage integration takes priority. Recurring revenue never enters the sales ledger.
+
+For daily activation or cohort retention, configure your app or analytics backend to send a JSON object to `POST /api/usage` automatically. Use the same [authentication](api.md) as other write operations. Use the canonical app name and a completed UTC day. Each request replaces that app’s report for that day, including the optional MRR snapshot. Include all counts when correcting a report.
 
 ```json
 {
@@ -47,7 +51,7 @@ Use Apps to enter a daily report, or post a JSON object to `POST /api/usage`. Us
 - The cohort consists of users who started exactly seven days earlier. Retained users are the members of that cohort who returned on the report day. For the example above, 8 of 20 returned, or 40%. A zero cohort has no rate.
 - The brief sums retained users and divides by the sum of cohorts. This weights a large cohort more heavily than a small one. An action needs 28 daily reports and at least 100 cohort members in each period, with a drop of at least five percentage points. This threshold prompts a check and does not establish statistical significance.
 - `mrr` is optional monthly recurring revenue from your subscription provider. Send a nonnegative amount in the display currency. Omit it or send null for no snapshot. Send zero for a real zero. A supplied currency must match the configured display currency. Loot never estimates MRR from total cash sales.
-- Each product shows the latest MRR snapshot within 14 days of the period end. The comparison uses a snapshot exactly 28 days earlier. Portfolio MRR covers reporting products only, with the oldest contributing date shown. Previous MRR requires a matched snapshot for each included product. Historic entries in other currencies are excluded.
+- Each product shows the latest MRR snapshot within 14 days of the period end. The usage API comparison uses a snapshot exactly 28 days earlier. Automatic RevenueCat readings show the current level only. Portfolio MRR covers reporting products only, with the oldest contributing date shown. Previous MRR requires a matched snapshot for each included product. Historic entries in other currencies are excluded.
 
 `GET /api/plan?app=Lumen%20Notes` includes the recent daily inputs. Reports after the brief’s closing date are stored and will enter its calculations as the window advances.
 
@@ -57,10 +61,12 @@ Open **Plan** to adjust the daily revenue assumption over 30, 90 or 365 days. Th
 
 For a sparse ledger, Overview shows the recorded totals with counts of days that had entries. A day with at least one entry can still be missing another store’s report. You can explicitly count missing entries as zero for a scenario in Plan. This applies to that view only. It never changes the automatic pace, recommendations, goal progress or data sent to a model. No scenario is offered without any ledger activity in the current period.
 
-Choose **Add entry** to record a 30-day revenue goal, a one-off expense, an experiment, a release, business context or a note. The current app selector sets the scope. All-app context appears in every product's plan. A portfolio expense stays with the portfolio, so Loot never allocates shared costs arbitrarily.
+The timeline includes the latest 50 published GitHub releases from connected repositories in the last 90 days, excluding prereleases. They use the mapped product and automatically get the same before-and-after check as experiments. Their negative IDs are read-only.
+
+Choose **Add entry** for an optional 30-day revenue goal, experiment, business context or note. The current app selector sets the scope. All-app context appears in every product's plan. A portfolio expense stays with the portfolio, so Loot never allocates shared costs arbitrarily.
 
 - **Goal progress** compares current 30-day pace with the target. The date records your deadline. Loot does not assume revenue will grow to meet it.
-- **After recorded costs** subtracts tracked ad spend and expenses dated inside the displayed period. Omit any cost already counted in the ledger or marketing report. Unreported costs and taxes can still affect profit.
-- **Plan a test** opens a prefilled experiment. Edit the hypothesis and save it. For experiments and releases in the last 90 days, Loot compares the seven complete days before and after the change, skipping the day itself. Each contributing product and source needs rows on all 14 days. This comparison can highlight a change but cannot tell you what caused it. Edit the entry to record a result and mark it complete.
+- **After recorded costs** subtracts tracked ad spend and expenses dated inside the displayed period. Existing expenses and expenses from integrations remain available. Avoid importing costs already covered by the marketing report. Unreported costs and taxes can still affect profit.
+- **Plan a test** opens a prefilled experiment. Edit the hypothesis and save it. For experiments and releases in the last 90 days, Loot compares the seven complete days before and after the change, skipping the day itself. Each contributing product and source needs rows on all 14 days. This comparison can highlight a change but cannot tell you what caused it. Planning an experiment is optional. Its comparison updates without entering results.
 
 The timeline is available through the [API](api.md). Anyone with read access to Loot can read your business notes. Omit secrets and customer details.

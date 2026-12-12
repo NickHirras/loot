@@ -1,45 +1,14 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
-  import { sourceName } from './labels'
+  import { audienceBasisLabel, sourceName } from './labels'
   import { m } from '../paraglide/messages'
   import type { Brief } from './brief'
   import { currencyCompact, delta, integer } from './types'
   import { scope } from './scope.svelte'
   import { withApp } from './route.svelte'
-  import { postJSON } from './api'
-  import type { Plan } from './planning'
 
-  let { brief, plan, refresh }: { brief: Brief; plan: Plan; refresh: () => Promise<void> } = $props()
+  let { brief }: { brief: Brief } = $props()
   const money = (v: number) => currencyCompact(v, brief.display_currency)
   const count = (v: number | null) => (v == null ? '—' : integer(v))
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
-  let day = $state(untrack(() => brief.to))
-  let product = $state(scope.current)
-  let saved = $state('')
-  let busy = $state(false)
-  const prior = $derived(plan.usage.find((d) => d.day === day && d.app === product))
-  async function save(form: HTMLFormElement) {
-    if (busy) return
-    const data = new FormData(form)
-    busy = true
-    try {
-      await postJSON('/api/usage', {
-        app: product,
-        day,
-        active: Number(data.get('active')),
-        activated: Number(data.get('activated')),
-        cohort: Number(data.get('cohort')),
-        retained: Number(data.get('retained')),
-        mrr: data.get('mrr') ? Number(data.get('mrr')) : null,
-      })
-      await refresh()
-      saved = day > brief.to ? m.fb_later() : m.fb_saved()
-    } catch (e) {
-      saved = e instanceof Error ? e.message : m.fb_failed()
-    } finally {
-      busy = false
-    }
-  }
 </script>
 
 <h2>{m.fb_portfolio()}</h2>
@@ -80,11 +49,30 @@
         {#if a.active != null}<div>
             {m.fb_subs()}<b>{count(a.active)}</b><small>{a.active_as_of}</small>
           </div>{/if}
-        {#if a.mrr != null}<div>{m.fb_mrr()}<b>{money(a.mrr)}</b><small>{a.mrr_as_of}</small></div>{/if}
+        {#if a.mrr != null}<div>{m.fb_mrr()}<b>{money(a.mrr)}</b><small>{a.mrr_source ? sourceName(a.mrr_source) + ' · ' : ''}{a.mrr_as_of}</small></div>{/if}
         {#if a.rating != null}<div>
             {m.fb_rating()}<b>{a.rating.toFixed(1)} ★</b><small>{integer(a.ratings)} {m.fb_ratings()}</small>
           </div>{/if}
       </div>
+      {#if a.activity?.length}
+        <div class="usage">
+          <div class="kicker">{m.fb_activity()}</div>
+          {#each a.activity as reading}
+            <div class="stat">
+              <span>
+                {sourceName(reading.source)}
+                <small>
+                  {reading.basis === 'active_users'
+                    ? reading.window_days ? m.fb_window({ days: reading.window_days }) : m.fb_daily()
+                    : audienceBasisLabel(reading.basis)} · {reading.as_of}
+                </small>
+              </span>
+              <b>{integer(reading.count)}</b>
+            </div>
+          {/each}
+          {#if a.activity.length > 1}<small>{m.fb_overlap()}</small>{/if}
+        </div>
+      {/if}
       {#if a.usage}
         {@const u = a.usage}
         <div class="usage">
@@ -140,45 +128,3 @@
     <p>{m.fb_noapps()}</p>
   {/each}
 </div>
-<details class="sheet input-panel">
-  <summary>{m.fb_addusage()}</summary>
-  <p>{m.fb_usagenote()}</p>
-  <form
-    onsubmit={(e) => {
-      e.preventDefault()
-      void save(e.currentTarget)
-    }}
-    onchange={() => (saved = '')}
-  >
-    <label>{m.fb_app()}<input required list="product-list" bind:value={product} maxlength="120" /></label>
-    <datalist id="product-list">
-      {#each scope.products as name}<option value={name}></option>{/each}
-    </datalist>
-    <label>{m.fb_day()}<input type="date" required bind:value={day} max={yesterday} /></label>
-    {#key day + product}
-      <label>
-        {m.fb_daily()}<input type="number" name="active" min="0" required value={prior?.active} />
-      </label>
-      <label>
-        {m.fb_activated()}<input type="number" name="activated" min="0" required value={prior?.activated} />
-      </label>
-      <label>
-        {m.fb_cohort()}<input type="number" name="cohort" min="0" required value={prior?.cohort} />
-      </label>
-      <label>
-        {m.fb_retained()}<input type="number" name="retained" min="0" required value={prior?.retained} />
-      </label>
-      <label>
-        {m.fb_mrr()} ({brief.display_currency})<input
-          type="number"
-          name="mrr"
-          min="0"
-          step=".01"
-          value={prior?.currency === brief.display_currency ? (prior.mrr ?? undefined) : undefined}
-        />
-      </label>
-    {/key}
-    <button class="main-link" disabled={busy}>{prior ? m.fb_replace() : m.fb_save()}</button>
-    <span role="status">{saved}</span>
-  </form>
-</details>

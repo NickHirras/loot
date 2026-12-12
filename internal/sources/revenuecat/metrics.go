@@ -24,16 +24,17 @@ const (
 )
 
 type overviewResponse struct {
-	Object  string           `json:"object"`
-	Metrics []overviewMetric `json:"metrics"`
+	Currency string           `json:"currency"`
+	Object   string           `json:"object"`
+	Metrics  []overviewMetric `json:"metrics"`
 }
 
 type overviewMetric struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	DisplayName string  `json:"display_name"`
-	Value       float64 `json:"value"`
-	Unit        string  `json:"unit"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	DisplayName string   `json:"display_name"`
+	Value       *float64 `json:"value"`
+	Unit        string   `json:"unit"`
 }
 
 func (s *Source) pollingEnabled() bool {
@@ -110,8 +111,8 @@ func (s *Source) fetchOverview(ctx context.Context, projectID string) (overviewR
 func extractActiveUsers(ov overviewResponse) (int, string, bool) {
 	for _, want := range []string{"active_users", "active_customers"} {
 		for _, m := range ov.Metrics {
-			if strings.EqualFold(strings.TrimSpace(m.ID), want) {
-				n := int(math.Round(m.Value))
+			if m.Value != nil && strings.EqualFold(strings.TrimSpace(m.ID), want) {
+				n := int(math.Round(*m.Value))
 				if n < 0 {
 					n = 0
 				}
@@ -167,12 +168,19 @@ func (s *Source) pollOverview(ctx context.Context, rawState []byte) ([]core.Even
 			errs = append(errs, fmt.Sprintf("project %s overview had no active_users metric", id))
 			continue
 		}
-		payload, _ := json.Marshal(map[string]any{
+		snapshot := map[string]any{
 			"project_id":     id,
 			"metric":         metricID,
 			"window_days":    28,
 			"covers_android": true,
-		})
+		}
+		for _, metric := range ov.Metrics {
+			if metric.ID == "mrr" && metric.Value != nil && *metric.Value >= 0 && len(ov.Currency) == 3 {
+				snapshot["mrr"] = *metric.Value
+				snapshot["mrr_currency"] = strings.ToUpper(ov.Currency)
+			}
+		}
+		payload, _ := json.Marshal(snapshot)
 		events = append(events, core.Event{
 			ID:         core.NewIDAt(occurred),
 			Source:     Name,

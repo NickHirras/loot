@@ -83,7 +83,7 @@
     {#if page === 'plan'}
       <PlanPage {plan} {brief} {refresh} />
     {:else if page === 'apps'}
-      <Portfolio {plan} {brief} {refresh} />
+      <Portfolio {brief} />
     {:else}
       <section class="hero">
         <div>
@@ -223,6 +223,12 @@
             <a class="signal" href={scope.link('#/plan')}>
               <strong>{m.fb_modelpace()} ↗</strong>
               <small>{m.fb_incomplete()}</small>
+            </a>
+          {/if}
+          {#if total.mrr != null}
+            <a class="stat" href={scope.link('#/apps')}>
+              <span>{m.fb_mrr()}<small>{total.mrr_as_of}</small></span>
+              <b>{money(total.mrr)}</b>
             </a>
           {/if}
           {#if total.active != null}

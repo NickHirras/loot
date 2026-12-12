@@ -123,8 +123,8 @@
     <h3>{m.fb_balance()}</h3>
     <div class="stat">{m.fb_revenue()}<b>{base.recorded_days ? money(base.revenue) : '—'}</b></div>
     <div class="stat">{m.fb_spend()}<b>{spend == null ? '—' : money(spend)}</b></div>
-    <div class="stat">{m.fb_cost()}<b>{money(cost)}</b></div>
-    {#if base.recorded_days && !missing}
+    {#if expenses.length}<div class="stat">{m.fb_cost()}<b>{money(cost)}</b></div>{/if}
+    {#if base.recorded_days && !missing && (expenses.length || spend != null)}
       <div class="stat">{m.fb_left()}<b>{money(base.revenue - cost - (spend ?? 0))}</b></div>
     {/if}
     <small>{missing ? m.fb_currency() : m.fb_exclusions()}</small>
@@ -149,7 +149,7 @@
       <label>
         {m.fb_kind()}
         <select bind:value={entry.kind} disabled={!!entry.id}>
-          {#each Object.entries(kinds) as [value, label]}<option {value}>{label()}</option>{/each}
+          {#each Object.entries(kinds).filter(([key]) => (key !== 'expense' && key !== 'release') || entry.kind === key) as [value, label]}<option {value}>{label()}</option>{/each}
         </select>
       </label>
       <label>
@@ -205,7 +205,11 @@
             {dayLabel(item.day, true)} · {kinds[item.kind]()} · {item.app || m.scope_all_apps()}
             {item.done ? '✓' : ''}
           </small>
-          <button class="plain" onclick={() => (editing = { ...item })}>{m.fb_edit()}</button>
+          {#if item.id < 0}
+            <small>GitHub</small>
+          {:else}
+            <button class="plain" onclick={() => (editing = { ...item })}>{m.fb_edit()}</button>
+          {/if}
         </div>
         <strong>{item.title} {item.amount ? currencyCompact(item.amount, item.currency) : ''}</strong>
         {#if item.kind === 'goal' && business?.pace_30 != null && item.currency === code && !item.done}

@@ -183,6 +183,9 @@ func (b *Brief) explain() {
 	case !t.HasLedger && t.Usage != nil:
 		b.Headline = "Your latest usage report"
 		b.Summary = fmt.Sprintf("You had %s active users on %s. Check return visits to see how many new users stayed.", core.HumanInt(int64(t.Usage.Active)), t.Usage.AsOf)
+	case !t.HasLedger && len(t.Activity) > 0:
+		b.Headline = "Your latest product activity"
+		b.Summary = "Open Apps for the latest active user and device counts from your connected sources. Different sources can count the same people."
 	case !t.HasLedger && b.Social != nil:
 		b.Headline = "Your audience at a glance"
 		b.Summary = fmt.Sprintf("Your accounts recorded %d net follows. A person can follow multiple accounts.", b.Social.NetFollowers)

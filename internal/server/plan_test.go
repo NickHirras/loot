@@ -70,3 +70,28 @@ func TestPlanLifecycle(t *testing.T) {
 		t.Fatal("still exists")
 	}
 }
+
+func TestAutomaticReleaseTimeline(t *testing.T) {
+	h := newHarness(t, false)
+	for _, app := range []string{"Alpha", "Beta"} {
+		insertBrief(t, h, core.Event{App: app, Source: "github", Kind: "release", Day: briefDay(10), Payload: []byte(`{"tag":"v1.2","name":"private_example"}`)})
+		insertBrief(t, h, core.Event{App: app, Source: "github", Kind: "release", Day: briefDay(9), Payload: []byte(`{"tag":"v2-beta","prerelease":true}`)})
+	}
+	for day := 3; day <= 17; day++ {
+		insertBrief(t, h, core.Event{App: "Alpha", Source: "appstore", Kind: "sale", Day: briefDay(day), IsLedger: true, AmountBase: 2, Quantity: 1})
+	}
+	_, plan := h.get(t, "/api/plan?app=Alpha")
+	items := plan["items"].([]any)
+	if len(items) != 1 {
+		t.Fatal(items)
+	}
+	release := items[0].(map[string]any)
+	if release["id"].(float64) >= 0 || release["title"] != "v1.2" || release["app"] != "Alpha" {
+		t.Fatal(release)
+	}
+	id := fmt.Sprint(release["id"])
+	check := plan["checks"].(map[string]any)[id].(map[string]any)
+	if check["before"] != 14. || check["after"] != 14. {
+		t.Fatal(check)
+	}
+}

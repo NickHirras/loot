@@ -29,11 +29,11 @@ docker run --rm -p 127.0.0.1:8080:8080 -e LOOT_DEMO=1 ghcr.io/nickhirras/loot:la
 
 Alternatively, download a [release binary](https://github.com/NickHirras/loot/releases/latest) and run `loot serve --demo --listen 127.0.0.1:8080`. Open [localhost:8080](http://localhost:8080).
 
-The demo generates four months of activity for three fictional apps and a creator. All screenshots here use that data. The demo uses a separate `demo.db`, registers no live sources and disables external model calls and Apple lookups.
+The demo generates four months of activity for three fictional apps and a creator. All screenshots here use that data. The demo uses a separate `demo.db`, registers no live sources and disables external model calls and store lookups.
 
 1. In **Overview**, expand a recommendation. Follow its evidence or choose **Plan a test**.
 2. In **Apps**, compare Lumen Notes with Orbit Weather. Open a store breakdown or filter the whole dashboard to one product.
-3. In **Marketing**, enter your target cost per tracked result. In **Audience**, find the account gaining the most followers.
+3. In **Marketing**, compare cost per result across tracked ads. In **Audience**, find the account gaining the most followers.
 4. In **Radar**, compare the public ratings of Sunbeam Journal and Lumen Notes.
 5. In **Plan**, change the projection to 90 days. Move the slider, then check the results of a past experiment.
 6. In **Ask Loot**, choose a question and preview the evidence you could give an agent.
@@ -45,15 +45,15 @@ Loot compares two four-week periods, each with the same mix of weekdays. It excl
 <table>
 <tr>
 <td width="50%"><a href="docs/screenshots/apps.png"><img src="docs/screenshots/apps.png" alt="App revenue, units, subscriptions and day-seven retention"></a><br><b>Apps</b> · See which products gained ground and whether new users returned.</td>
-<td width="50%"><a href="docs/screenshots/plan.png"><img src="docs/screenshots/plan.png" alt="Revenue scenario, recorded costs and business timeline"></a><br><b>Plan</b> · Explore scenarios, record costs and compare a week on either side of a release.</td>
+<td width="50%"><a href="docs/screenshots/plan.png"><img src="docs/screenshots/plan.png" alt="Revenue scenario, recorded costs and business timeline"></a><br><b>Plan</b> · Explore scenarios and see how revenue changed after a release or experiment.</td>
 </tr>
 <tr>
 <td><a href="docs/screenshots/brand.png"><img src="docs/screenshots/brand.png" alt="Audience growth across social accounts"></a><br><b>Audience</b> · Check net follows, reach, watch time, monetization and standout posts.</td>
-<td><a href="docs/screenshots/road.png"><img src="docs/screenshots/road.png" alt="Marketing results compared with a target cost"></a><br><b>Marketing</b> · Compare ad costs and check tracking before changing your budget.</td>
+<td><a href="docs/screenshots/road.png"><img src="docs/screenshots/road.png" alt="Cost per result across tracked ads"></a><br><b>Marketing</b> · Compare ad costs and check tracking before changing your budget.</td>
 </tr>
 </table>
 
-**Money** opens the Vault with store and creator revenue, refunds and breakdowns in your display currency. RevenueCat estimates stay separate. You can send aggregate daily activity, seven-day retention and monthly recurring revenue through Apps or the [usage API](docs/brief.md#sending-aggregate-product-usage-and-mrr). Downloads alone cannot tell you how many people still use an app.
+**Money** opens the Vault with store and creator revenue, refunds and breakdowns in your display currency. RevenueCat estimates stay separate. Apps shows activity from connected stores, GA4 and RevenueCat. RevenueCat overview polling can supply monthly recurring revenue. For daily activation and seven-day retention, connect your analytics backend to the [usage API](docs/brief.md#sending-aggregate-product-usage-and-mrr). Downloads alone cannot tell you how many people still use an app.
 
 Read [how the brief works](docs/brief.md) for the thresholds, time windows, scenarios and experiment comparisons. The [acquisition guide](docs/funnel.md) explains which results can be attributed to ads.
 
@@ -61,11 +61,11 @@ Read [how the brief works](docs/brief.md) for the thresholds, time windows, scen
 
 [![Radar compares weekly gains in public ratings and marks a new release](docs/screenshots/radar.png)](docs/screenshots/radar.png)
 
-Choose **Radar → Add to Radar** and paste an Apple App Store link. Link it to one of your products and choose a storefront. Add your own listing in the same territory to compare like with like.
+Choose **Radar → Add to Radar** and paste an Apple App Store or Google Play link. Loot detects the store and checks the listing daily. Add your own listing in the same store and country for a direct comparison.
 
-Loot checks ratings, version and download price daily. Once it has observations on three weekly boundaries it can flag acceleration. A jump in ratings tells you where to look. Competitor sales, installs and profit remain unknown.
+Loot tracks public rating counts, stars and download price where available. Apple listings also include version changes. Once it has observations on three weekly boundaries it can flag acceleration. A jump in ratings tells you where to look. Competitor sales, installs and profit remain unknown.
 
-For a channel, brand or ad campaign, choose **Manual** and record a dated count or observation. Add an anonymized review excerpt on a line beginning with `Review:` to make it available for optional comparison. See [Radar setup and limitations](docs/radar.md).
+Google Play tracking relies on public listing metadata, which can change. **Market changes** opens Ask Loot with a question about the latest ratings trends. See [Radar setup and limitations](docs/radar.md).
 
 ## Ask Loot
 
@@ -109,7 +109,7 @@ docker run -d --name loot --restart unless-stopped \
   -p 127.0.0.1:8080:8080 \
   -v loot-data:/data \
   -v "$HOME/.config/loot:/etc/loot:ro" \
-  ghcr.io/nickhirras/loot:0.8.3 serve --config /etc/loot/loot.yaml
+  ghcr.io/nickhirras/loot:0.8.4 serve --config /etc/loot/loot.yaml
 ```
 
 The image supports Linux amd64 and arm64. Pin a version for predictable upgrades. Back up the SQLite database with its online backup API or stop Loot before copying the data directory. Keep configuration and credentials in a separate private backup. Reuse the data volume when replacing the container. Check `/api/healthz` and source status after restarting.

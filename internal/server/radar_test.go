@@ -20,7 +20,7 @@ type radarTransport func(*http.Request) (*http.Response, error)
 func (f radarTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestRadarListingBoundary(t *testing.T) {
-	for _, link := range []string{"https://apps.apple.com.evil.test/us/app/id314", "https://user@apps.apple.com/us/app/id314", "http://apps.apple.com/us/app/id314", "https://apps.apple.com/us/app/idabc"} {
+	for _, link := range []string{"https://apps.apple.com.evil.test/us/app/id314", "https://user@apps.apple.com/us/app/id314", "http://apps.apple.com/us/app/id314", "https://apps.apple.com/us/app/idabc", "https://play.google.com/store/apps/details?id=example"} {
 		if _, err := (radarInput{Kind: "apple", URL: link}).target(); err == nil {
 			t.Errorf("accepted %s", link)
 		}
@@ -81,6 +81,17 @@ func TestRadarWorkflow(t *testing.T) {
 	h.ServeHTTP(denied, cross)
 	if denied.Code != 400 {
 		t.Fatal("cross-origin mutation accepted")
+	}
+	var demo struct {
+		Targets []store.RadarTarget `json:"targets"`
+	}
+	if err := json.Unmarshal([]byte(call("GET", "", "", 200)), &demo); err != nil || len(demo.Targets) != 3 {
+		t.Fatalf("expected three demo listings: %v", err)
+	}
+	for _, target := range demo.Targets {
+		if (target.Kind != "apple" && target.Kind != "googleplay") || target.Metric != "ratings" || target.Weekly == nil {
+			t.Fatalf("expected a tracked listing with weekly results: %+v", target)
+		}
 	}
 	lumen := call("GET", "?app=Lumen%20Notes", "", 200)
 	if !strings.Contains(lumen, `"signal":"accelerating"`) || !strings.Contains(lumen, `"weekly":56`) || strings.Contains(lumen, "Shipping Log") {
@@ -144,4 +155,40 @@ func TestRadarPollNoDuplicate(t *testing.T) {
 	if err := s.pollRadar(t.Context(), client); err != nil || calls != 1 {
 		t.Fatalf("calls %d %v", calls, err)
 	}
+}
+
+func TestRadarEditKeepsHistory(t *testing.T) {
+	s := radarTestServer(t, true)
+	s.RunRadar(t.Context())
+	h := s.Handler()
+	ctx := t.Context()
+	targets, err := s.Store.Radar(ctx, "Lumen Notes")
+	if err != nil || len(targets) == 0 {
+		t.Fatal("missing watches", err)
+	}
+	item := targets[0]
+	save := func(id, body string, want int) {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/api/radar/"+id, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("got %d want %d: %s", w.Code, want, w.Body.String())
+		}
+	}
+	const body = `{"app":"Other app","name":"Display","role":"inspiration"}`
+	save("unknown", body, 404)
+	save(item.ID, `{"app":"A","name":" ","role":"own"}`, 400)
+	save(item.ID, `{"app":"A","name":"Watch","role":"own","country":"CA"}`, 400)
+	save(item.ID, body, 204)
+	after, err := s.Store.Radar(ctx, "Other app")
+	if err != nil || len(after) != 1 || after[0].Name != "Display" || after[0].Role != "inspiration" || after[0].URL != item.URL || len(after[0].History) != len(item.History) || *after[0].Weekly != *item.Weekly {
+		t.Fatal("watch lost history", err, after)
+	}
+	item.ID = "second"
+	if err := s.Store.AddRadar(ctx, item); err != nil {
+		t.Fatal(err)
+	}
+	save(item.ID, body, 409)
 }

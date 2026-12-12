@@ -248,3 +248,24 @@ func TestBriefPriorityCap(t *testing.T) {
 		t.Fatalf("priority order and cap: %+v", b.Alerts)
 	}
 }
+
+func TestConnectedActivity(t *testing.T) {
+	h := newHarness(t, false)
+	for _, e := range []core.Event{
+		{App: "A", Source: "googleanalytics", Day: briefDay(1), Kind: core.KindAudience, Quantity: 42, Payload: []byte(`{"window_days":7}`)},
+		{App: "A", Source: "googleanalytics", Day: briefDay(1), Kind: core.KindAudience, Country: "US", Quantity: 30, Payload: []byte(`{"window_days":7}`)},
+		{App: "A", Source: "googleanalytics", Day: briefDay(0), Kind: core.KindAudience, Quantity: 9999},
+		{App: "A", Source: "revenuecat", Day: briefDay(2), Kind: core.KindAudience, Quantity: 87, Payload: []byte(`{"window_days":28,"mrr":43.5,"mrr_currency":"USD"}`)},
+		{App: "B", Source: "revenuecat", Day: briefDay(1), Kind: core.KindAudience, Quantity: 39, Payload: []byte(`{"mrr":70,"mrr_currency":"EUR"}`)},
+		{App: "A", Source: "googleplay", Day: briefDay(17), Kind: core.KindAudience, Quantity: 111},
+	} {
+		insertBrief(t, h, e)
+	}
+	b := readBrief(t, h, "A")
+	if len(b.Apps) != 1 || len(b.Total.Activity) != 2 || b.Total.Activity[0].Count != 42 || b.Total.Activity[0].WindowDays != 7 || b.Total.Activity[1].Count != 87 || b.Total.MRR == nil || *b.Total.MRR != 43.5 || b.Total.Usage != nil || b.Total.HasLedger {
+		t.Fatalf("scoped activity %+v", b)
+	}
+	if b := readBrief(t, h, "B"); b.Total.MRR != nil {
+		t.Fatal("foreign currency MRR included")
+	}
+}

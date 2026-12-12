@@ -46,6 +46,14 @@ export interface Business {
   low_reviews: number
   downloads: number | null
   previous_downloads: number | null
+  activity?: {
+    source: string
+    basis: 'active_users' | 'active_devices' | 'weekly_devices'
+    count: number
+    window_days?: number
+    as_of: string
+  }[]
+  mrr_source?: string
   mrr: number | null
   previous_mrr: number | null
   mrr_as_of: string | null

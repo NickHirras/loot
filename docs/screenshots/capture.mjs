@@ -70,16 +70,29 @@ for(const name of ['overview', 'apps', 'radar', 'plan', 'ask', 'road', 'brand'])
   await go(name==='overview'?'#/':'#/'+name, 1100)
   if (name==='overview') await page.locator('.hero h2').waitFor()
   if (name==='ask') await page.getByRole('button',{name:'Morning brief',exact:true}).click()
-  if (name==='road') await page.locator('.decisions input').fill('3')
+  if (name==='road') await page.locator('.decisions .judgment').first().waitFor()
   if (name==='plan') await page.locator('input[type=range]').press('ArrowRight')
   await shot(name)
+  if (name === 'radar') {
+    await page.goto(BASE + '/#/radar?app=Lumen+Notes')
+    await page.locator('header .trigger', {hasText:'Lumen Notes'}).waitFor()
+    const peer = page.locator('article', {hasText:'Sunbeam Journal'})
+    await peer.getByRole('button', {name:'Edit', exact:true}).click()
+    const related = peer.getByLabel('Related product')
+    if (await related.inputValue() !== 'Lumen Notes') throw new Error('Lost the saved product')
+    await related.selectOption('Orbit Weather')
+    if (new URL(page.url()).hash !== '#/radar?app=Lumen+Notes') {
+      throw new Error('Editing a watch changed the dashboard filter')
+    }
+    await peer.getByRole('button', {name:'Cancel', exact:true}).click()
+  }
   if (name === 'overview') {
     // A link can change both page and scope. Test without a reload so a
     // stale all-apps request cannot hide behind a correct initial load.
     await page.locator('.drivers a').filter({hasText:'Orbit Weather'}).click()
     await page.locator('.products h3', {hasText:'Orbit Weather'}).waitFor()
     if (await page.locator('.products article').count() !== 1 ||
-        await page.locator('.input-panel input[list]').inputValue() !== 'Orbit Weather') {
+        await page.locator('.mast [aria-current="page"]').textContent() !== 'Orbit Weather') {
       throw new Error('The app comparison link lost its scope')
     }
     await page.locator('.mast a[href="#/apps"]').click()
