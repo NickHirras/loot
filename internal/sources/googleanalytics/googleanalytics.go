@@ -190,6 +190,11 @@ func (s *Source) Check(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if prop.MetaAttribution && coversAndroid(prop.Platforms) {
+			if _, err := s.metaReport(ctx, normalizePropertyID(prop.PropertyID), prop.App, s.now().UTC()); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -223,6 +228,16 @@ func (s *Source) Poll(ctx context.Context, raw []byte) ([]core.Event, []byte, er
 			continue
 		}
 
+		// Refresh the whole observation window independently of audience
+		// cursors. A purchase can arrive weeks after the first session.
+		if prop.MetaAttribution && coversAndroid(prop.Platforms) {
+			ev, err := s.metaReport(ctx, propID, app, now)
+			if err != nil {
+				errs = append(errs, err.Error())
+			} else {
+				events = append(events, ev)
+			}
+		}
 		startDay := defaultStart
 		if prev := st.Cursor[propID]; prev != "" {
 			if t, err := time.Parse(core.DayLayout, prev); err == nil {

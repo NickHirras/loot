@@ -365,6 +365,8 @@ sources:
     #   platforms: ["iOS"]
     #   # Optional daily feature users. See docs/product-health.md.
     #   feature_events: ["share_completed", "favorite_saved"]
+    #   # Optional on properties covering Android. See docs/acquisition.md.
+    #   meta_attribution: false
 
   playvitals:
     # Android vitals: daily crash and ANR counts per app version, from the

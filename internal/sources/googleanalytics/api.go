@@ -64,7 +64,18 @@ type inListFilter struct {
 }
 
 type runReportResponse struct {
-	Rows []reportRow `json:"rows"`
+	Rows     []reportRow `json:"rows"`
+	RowCount int         `json:"rowCount"`
+	Metadata struct {
+		Currency     string            `json:"currencyCode"`
+		TimeZone     string            `json:"timeZone"`
+		Thresholded  bool              `json:"subjectToThresholding"`
+		DataLoss     bool              `json:"dataLossFromOtherRow"`
+		Sampling     []json.RawMessage `json:"samplingMetadatas"`
+		Restrictions struct {
+			Active []json.RawMessage `json:"activeMetricRestrictions"`
+		} `json:"schemaRestrictionResponse"`
+	} `json:"metadata"`
 }
 
 type reportRow struct {

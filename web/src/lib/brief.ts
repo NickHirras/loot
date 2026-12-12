@@ -26,6 +26,8 @@ export interface Business {
   revenue: number
   previous_revenue: number
   units: number
+  paid_units: number
+  free_units: number
   previous_units: number
   refunds: number
   previous_refunds: number
@@ -63,6 +65,8 @@ export interface Business {
 }
 
 export interface Usage {
+  first_payers: number | null
+  payer_days: number
   days: number
   active: number
   activated: number

@@ -58,7 +58,7 @@ func (s *Server) weeklyPlan(ctx context.Context, app string, b *weeklyBuilder, l
 		case "active":
 			metric = fmt.Sprintf("Average daily active users %.1f → %.1f", check.Before, check.After)
 		case "units":
-			metric = fmt.Sprintf("Units %.0f → %.0f", check.Before, check.After)
+			metric = fmt.Sprintf("Paid units %.0f → %.0f", check.Before, check.After)
 		case "refunds":
 			metric = fmt.Sprintf("Refunds %.0f → %.0f", check.Before, check.After)
 		}

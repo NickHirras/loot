@@ -11,6 +11,9 @@ import (
 // BriefUsage keeps a daily active reading distinct from counts that can
 // meaningfully be added across a period. Cohorts are disjoint by start day.
 type BriefUsage struct {
+	RetentionDays     int      `json:"retention_days"`
+	FirstPayers       *int     `json:"first_payers"`
+	PayerDays         int      `json:"payer_days"`
 	Days              int      `json:"days"`
 	Active            int      `json:"active"`
 	Activated         int      `json:"activated"`
@@ -36,8 +39,18 @@ func (a *Business) usage(days []store.UsageDay, b *Brief, end time.Time) {
 		u.AsOf = d.Day
 		u.Active = d.Active
 		u.Activated += d.Activated
+		if d.ReportsDay7() {
+			u.RetentionDays++
+		}
 		u.Cohort += d.Cohort
 		u.Retained += d.Retained
+		if e := d.Engagement; e != nil && e.FirstPayers != nil {
+			if u.FirstPayers == nil {
+				u.FirstPayers = new(int)
+			}
+			*u.FirstPayers += *e.FirstPayers
+			u.PayerDays++
+		}
 		if d.MRR != nil && d.Currency == b.DisplayCurrency {
 			snapshots[d.Day] = d.MRR
 			if d.Day >= lastMRR {
@@ -60,7 +73,7 @@ func (a *Business) usage(days []store.UsageDay, b *Brief, end time.Time) {
 	}
 	// Only compare when daily coverage is complete and neither cohort is
 	// tiny. This is an investigation prompt, not a claim of significance.
-	if current.Days != briefDays || previous.Days != briefDays || current.Cohort < 100 || previous.Cohort < 100 {
+	if current.RetentionDays != briefDays || previous.RetentionDays != briefDays || current.Cohort < 100 || previous.Cohort < 100 {
 		return
 	}
 	prev := cents(100 * float64(previous.Retained) / float64(previous.Cohort))

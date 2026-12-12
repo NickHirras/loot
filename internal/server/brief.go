@@ -43,6 +43,10 @@ type Business struct {
 	Revenue              float64                 `json:"revenue"`
 	PreviousRevenue      float64                 `json:"previous_revenue"`
 	Units                int                     `json:"units"`
+	PaidUnits            int                     `json:"paid_units"`
+	FreeUnits            int                     `json:"free_units"`
+	PreviousPaidUnits    int                     `json:"previous_paid_units"`
+	PreviousFreeUnits    int                     `json:"previous_free_units"`
 	PreviousUnits        int                     `json:"previous_units"`
 	Refunds              int                     `json:"refunds"`
 	PreviousRefunds      int                     `json:"previous_refunds"`
@@ -350,11 +354,15 @@ func (a *Business) addDay(d store.BriefDay, week int) {
 	if week < 4 {
 		a.PreviousRevenue += d.Revenue
 		a.PreviousUnits += d.Units
+		a.PreviousPaidUnits += d.PaidUnits
+		a.PreviousFreeUnits += d.FreeUnits
 		a.PreviousRefunds += d.Refunds
 		a.Sources[i].PreviousRevenue += d.Revenue
 	} else {
 		a.Revenue += d.Revenue
 		a.Units += d.Units
+		a.PaidUnits += d.PaidUnits
+		a.FreeUnits += d.FreeUnits
 		a.Refunds += d.Refunds
 		a.Sources[i].Revenue += d.Revenue
 	}

@@ -90,7 +90,7 @@ func Notes(r core.FunnelReport, th config.FunnelNotes, today string) []core.Funn
 	// Budget checkpoint: only when the operator asked for one, only with
 	// tracking present (otherwise the rate is the platform's blind spot, which
 	// untracked already says), and only with views to divide by.
-	if th.CheckpointSpend > 0 && totalSpend >= th.CheckpointSpend && anyTracked {
+	if th.CheckpointSpend > 0 && totalSpend >= th.CheckpointSpend && anyTracked && r.Totals.Conversions != nil {
 		views := deref(r.Totals.LandingPageViews)
 		if views > 0 {
 			rate := float64(deref(r.Totals.Conversions)) * 100 / float64(views)

@@ -142,6 +142,9 @@ Read-only tools (enabled by default):
 | Tool | Endpoint | What it provides |
 |---|---|---|
 | `loot_brief` | `GET /api/brief` | Changes, pace, data warnings and suggested checks |
+| `loot_product_health` | `GET /api/product-health` | Activation, D1/D7/D30 retention, paywall conversion, first payments and reporting coverage |
+| `loot_subscription_health` | `GET /api/subscription-health` | Dated MRR and subscription readings, trial outcomes and churn |
+| `loot_acquisition` | `GET /api/acquisition` | Ad and post outcomes, first-payment coverage and eligible spend per payer |
 | `loot_plan` | `GET /api/plan` | Business context, goals, expenses, experiments and usage |
 | `loot_weekly` | `GET /api/weekly` | Weekly review including goals, priorities and private context |
 | `loot_radar` | `GET /api/radar` | Watchlist by default. Pass `view` as `discovery`, `reviews` or `ads` for public market research |

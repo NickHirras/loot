@@ -12,16 +12,46 @@ import (
 // Engagement adds optional denominators and daily distinct user counts.
 // Nil means the app did not measure a value, including on a quiet day.
 type Engagement struct {
+	// Legacy non-null columns default to zero. Preserve missing pairs for
+	// new imports without changing the meaning of existing rows.
+	MissingDay7    bool           `json:"missing_day_7,omitempty"`
+	Cohort1        *int           `json:"cohort_1,omitempty"`
+	Retained1      *int           `json:"retained_1,omitempty"`
+	Cohort30       *int           `json:"cohort_30,omitempty"`
+	Retained30     *int           `json:"retained_30,omitempty"`
+	FirstPayers    *int           `json:"first_payers,omitempty"`
+	PaywallViewers *int           `json:"paywall_viewers,omitempty"`
+	PaywallPayers  *int           `json:"paywall_payers,omitempty"`
 	NewUsers       *int           `json:"new_users,omitempty"`
 	PreviousActive *int           `json:"previous_active_28d,omitempty"`
 	Inactive       *int           `json:"inactive_28d,omitempty"`
 	Features       map[string]int `json:"features,omitempty"`
 }
 
+func (u UsageDay) ReportsDay7() bool {
+	return u.Engagement == nil || !u.Engagement.MissingDay7
+}
+
 func (u UsageDay) ValidEngagement() bool {
 	e := u.Engagement
 	if e == nil {
 		return true
+	}
+	// Every numerator must refer to its own measured population. Someone
+	// returning on day 30 need not have appeared on day 1 or day 7.
+	validPair := func(count, base *int) bool {
+		if count == nil || base == nil {
+			return count == nil && base == nil
+		}
+		return *count >= 0 && *count <= u.Active && *count <= *base && *base <= 1e10
+	}
+	if !validPair(e.Retained1, e.Cohort1) || !validPair(e.Retained30, e.Cohort30) ||
+		!validPair(e.PaywallPayers, e.PaywallViewers) || (e.PaywallViewers != nil && *e.PaywallViewers > u.Active) {
+		return false
+	}
+	if e.FirstPayers != nil && (*e.FirstPayers < 0 || *e.FirstPayers > u.Active ||
+		(e.PaywallPayers != nil && *e.PaywallPayers > *e.FirstPayers)) {
+		return false
 	}
 	if e.NewUsers != nil && (*e.NewUsers < u.Activated || *e.NewUsers > u.Active) {
 		return false

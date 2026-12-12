@@ -105,3 +105,46 @@ func TestAcquisitionCohorts(t *testing.T) {
 		t.Fatal("missing enabled scope", err)
 	}
 }
+
+func TestAnalyticsCannotCreateBillablePayers(t *testing.T) {
+	s := newStore(t)
+	ctx := t.Context()
+	const day = "2026-03-01"
+	const id = "123456789012345678"
+	ad := core.AdDay{AdID: id, Spend: 5, Currency: "USD"}
+	insertAll(t, s, adDay(t, "A", day, t0, ad))
+	snapshot := func(app, property string, delta time.Duration, n int) core.Event {
+		return funnelEvent(t, "googleanalytics", core.KindMetaCohorts, app, "2026-03-03", property, t0.Add(delta), core.MetaCohorts{
+			PropertyID: property, From: "2026-01-01", AsOf: "2026-03-03", Currency: "USD",
+			Rows: []core.MetaCohort{
+				{FirstSession: day, AdID: id, NewUsers: 10, FirstPurchasers: n, GrossRevenue: 0},
+				{FirstSession: "2026-02-28", AdID: id, NewUsers: 9},
+				{FirstSession: day, AdID: "0000000001", NewUsers: 1},
+			},
+		})
+	}
+	insertAll(t, s, snapshot("A", "1", 0, 99), snapshot("A", "1", time.Hour, 3), snapshot("B", "2", 0, 4))
+	read := func(app string) store.AcquisitionReport {
+		r, err := s.Scoped(app).Acquisition(ctx, day, "2026-03-04", store.FunnelOptions{DisplayCurrency: "USD"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	r := read("A")
+	if len(r.GA4Meta) != 1 || len(r.GA4Meta[0].Rows) != 1 || r.GA4Meta[0].Rows[0].FirstPurchasers != 3 || len(r.Rows) != 1 || r.Rows[0].Payers != nil || r.Rows[0].CostPerPayer != nil {
+		t.Fatalf("observations misreported as paid or scope leak: %+v", r)
+	}
+	if found, err := s.HasAdOutcomes(ctx, day, "2026-03-04"); found || err != nil {
+		t.Fatal("observations became coverage", err)
+	}
+	if all := read(""); len(all.GA4Meta) != 2 || len(all.GA4Meta[1].Rows) != 0 {
+		t.Fatalf("ad ID misassigned to another product: %+v", all)
+	}
+	if err := s.SaveAcquisition(ctx, store.AcquisitionDay{App: "A", Source: "metaads", Channel: "ad", AssetID: id, Day: day, Payers: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if row := read("A").Rows[0]; *row.Payers != 1 || *row.CostPerPayer != 5 {
+		t.Fatalf("billing report conflated with analytics: %+v", row)
+	}
+}

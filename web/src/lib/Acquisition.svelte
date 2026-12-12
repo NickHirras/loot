@@ -20,7 +20,19 @@
     matched_days: number
     untracked: boolean
   }
-  type Report = { rows: Row[]; from: string; to: string; currency: string }
+  type MetaReport = {
+    app: string
+    as_of: string
+    currency: string
+    rows: {
+      ad_id: string
+      first_session: string
+      new_users: number
+      first_time_purchasers: number
+      gross_purchase_revenue: number
+    }[]
+  }
+  type Report = { rows: Row[]; from: string; to: string; currency: string; ga4_meta?: MetaReport[] }
   let report = $state<Report>()
   let error = $state(false)
   let retry = $state(0)
@@ -130,6 +142,25 @@
         </div>
       </details>
     {/if}
+    {#each report.ga4_meta ?? [] as snapshot}
+      <details>
+        <summary>{m.acq_ga4({ app: snapshot.app, date: dayLabel(snapshot.as_of, true) })}</summary>
+        <p>{m.acq_ga4_note()}</p>
+        {#each snapshot.rows as cohort}
+          {@const ad = report.rows.find((row) => row.app === snapshot.app && row.source === 'metaads' && row.channel === 'ad' && row.asset_id === cohort.ad_id)}
+          <p>
+            <strong>{dayLabel(cohort.first_session, true)} · {ad ? label(ad) : cohort.ad_id}</strong>
+            {m.acq_ga4_data({
+              users: integer(cohort.new_users),
+              purchasers: integer(cohort.first_time_purchasers),
+              gross: currency(cohort.gross_purchase_revenue, snapshot.currency),
+            })}
+          </p>
+        {:else}
+          <p>{m.acq_ga4_empty()}</p>
+        {/each}
+      </details>
+    {/each}
     <details>
       <summary>{m.acq_guide()}</summary>
       <p>{m.acq_method()}</p>

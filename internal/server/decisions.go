@@ -107,7 +107,7 @@ func decisionWindow(rows []store.BriefDay, item store.PlanItem, date time.Time) 
 		value := row.Revenue
 		switch c.Metric {
 		case "units":
-			value = float64(row.Units)
+			value = float64(row.PaidUnits)
 		case "refunds":
 			value = float64(row.Refunds)
 		case "active":

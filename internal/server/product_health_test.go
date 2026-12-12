@@ -53,7 +53,7 @@ func TestProductHealthEngagement(t *testing.T) {
 		t.Fatal(resp.Status)
 	}
 	p = readProductHealth(t, h, "")[0].(map[string]any)
-	if p["activation"].(map[string]any)["previous"] != nil || len(p["features"].([]any)) != 0 {
+	if p["retention"].(map[string]any)["days"] != 27. || p["activation"].(map[string]any)["previous"] != nil || len(p["features"].([]any)) != 0 {
 		t.Fatal("incomplete coverage or correction ignored", p)
 	}
 }
@@ -84,5 +84,51 @@ func TestProductHealthComparableActivity(t *testing.T) {
 	apps := readProductHealth(t, h, "B")
 	if len(apps) != 1 || apps[0].(map[string]any)["activity"].([]any)[0].(map[string]any)["previous"] != nil {
 		t.Fatal("compared unlike windows", apps)
+	}
+}
+
+func TestProductHealthOptionalCohorts(t *testing.T) {
+	h := newHarness(t, false)
+	post := func(age int, fields string, want int) {
+		t.Helper()
+		r, body := h.post(t, "/api/usage", fmt.Sprintf(`{"app":"A","day":"%s","active":20,"cohort":8,"retained":1,"engagement":{%s}}`, briefDay(age), fields))
+		if r.StatusCode != want {
+			t.Fatalf("status %d for %s: %v", r.StatusCode, fields, body)
+		}
+	}
+	for _, bad := range []string{
+		`"cohort_1":10`, `"retained_30":1`, `"cohort_30":10,"retained_30":11`,
+		`"cohort_1":40,"retained_1":21`, `"paywall_viewers":3`, `"paywall_viewers":2,"paywall_payers":3`,
+		`"paywall_viewers":21,"paywall_payers":0`, `"first_payers":-1`, `"first_payers":21`,
+		`"first_payers":0,"paywall_viewers":5,"paywall_payers":1`,
+	} {
+		post(1, bad, 400)
+	}
+	post(29, `"first_payers":17`, 200)
+	post(2, `"cohort_1":30,"retained_1":4,"cohort_30":20,"retained_30":0,"first_payers":2,"paywall_viewers":5,"paywall_payers":1`, 200)
+	post(1, `"cohort_1":10,"retained_1":5,"first_payers":0,"paywall_viewers":10,"paywall_payers":0`, 200)
+	p := readProductHealth(t, h, "A")[0].(map[string]any)
+	for key, want := range map[string][3]float64{"retention_1": {9, 40, 2}, "retention": {2, 16, 2}, "retention_30": {0, 20, 1}, "paywall": {1, 15, 2}} {
+		got := p[key].(map[string]any)
+		if got["count"] != want[0] || got["base"] != want[1] || got["days"] != want[2] || got["previous"] != nil {
+			t.Fatalf("%s: %v", key, got)
+		}
+	}
+	if p["first_payers"] != 2. || p["payer_days"] != 2. {
+		t.Fatal(p)
+	}
+	u := readBrief(t, h, "A").Total.Usage
+	if u == nil || u.FirstPayers == nil || *u.FirstPayers != 2 || u.PayerDays != 2 {
+		t.Fatal(u)
+	}
+	post(2, "", 200)
+	p = readProductHealth(t, h, "A")[0].(map[string]any)
+	if p["first_payers"] != 0. || p["payer_days"] != 1. || p["retention_30"].(map[string]any)["days"] != 0. {
+		t.Fatal(p)
+	}
+	post(1, "", 200)
+	p = readProductHealth(t, h, "A")[0].(map[string]any)
+	if p["first_payers"] != nil || p["payer_days"] != 0. {
+		t.Fatal(p)
 	}
 }

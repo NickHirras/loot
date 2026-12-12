@@ -20,7 +20,7 @@ A quest is a **metric**, a **target** and a **window of days**. Nothing else. Pr
 | metric | what it counts |
 |---|---|
 | `revenue` | ledger revenue in the display currency — the vault's rule exactly: ledger rows only, `sales_day` summaries excluded, refunds netted out |
-| `units` | paid units on ledger rows (free downloads and refunds excluded, as in the vault) |
+| `units` | ledger units with positive proceeds (excludes no-charge purchases, free downloads and refunds) |
 | `installs` | `install` events — see the overview rule below |
 | `subscribers` | the newest `subscription_snapshot` inside the window, summed over apps: a level, not a flow |
 | `drops` | visible drops (a drop still sealed in an unopened chest has not happened yet) |
@@ -41,7 +41,7 @@ A `quests.Generator` runs at startup and again each day just after midnight (loc
 | quest | window | target |
 |---|---|---|
 | Beat last week's revenue | Mon–Sun | last week × 1.05 |
-| Units: beat last week | Mon–Sun | last week × 1.05 |
+| Beat last week's paid units | Mon–Sun | last week × 1.05 |
 | Installs: beat last week | Mon–Sun | last week × 1.05 |
 | Earn N XP this week | Mon–Sun | last week × 1.10 |
 | Beat last month's revenue | 1st–last | last month × 1.05 |

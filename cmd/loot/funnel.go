@@ -141,6 +141,7 @@ func trailingWeek(rep core.FunnelReport, last string) (core.FunnelDay, string, i
 		}
 	}
 	start := max(end-6, 0)
+	incomplete := false
 	var sum core.FunnelDay
 	for _, d := range rep.Days[start : end+1] {
 		sum.Spend = addF(sum.Spend, d.Spend)
@@ -148,6 +149,9 @@ func trailingWeek(rep core.FunnelReport, last string) (core.FunnelDay, string, i
 		sum.LinkClicks = addI(sum.LinkClicks, d.LinkClicks)
 		sum.LandingPageViews = addI(sum.LandingPageViews, d.LandingPageViews)
 		sum.Conversions = addI(sum.Conversions, d.Conversions)
+		if d.Spend != nil && d.Conversions == nil {
+			incomplete = true
+		}
 		sum.LinkVisits = addI(sum.LinkVisits, d.LinkVisits)
 		for name, n := range d.LinkEvents {
 			if sum.LinkEvents == nil {
@@ -159,6 +163,9 @@ func trailingWeek(rep core.FunnelReport, last string) (core.FunnelDay, string, i
 		sum.Installs = addI(sum.Installs, d.Installs)
 		sum.Purchases = addI(sum.Purchases, d.Purchases)
 		sum.Revenue = addF(sum.Revenue, d.Revenue)
+	}
+	if incomplete {
+		sum.Conversions = nil
 	}
 	return sum, rep.Days[start].Day, end - start + 1
 }
@@ -194,7 +201,11 @@ func printFunnelDay(w io.Writer, d core.FunnelDay, rep core.FunnelReport, label 
 	row("Impressions", d.Impressions, 1000)
 	row("Link clicks", d.LinkClicks, 1)
 	row("Landing page views", d.LandingPageViews, 1)
-	row(capitalize(label)+"s", d.Conversions, 1)
+	if d.Spend != nil && d.Conversions == nil {
+		fmt.Fprintf(w, "  %-22s %10s\n", capitalize(label)+"s", "incomplete")
+	} else {
+		row(capitalize(label)+"s", d.Conversions, 1)
+	}
 	if rep.AsOf["links"] != "" {
 		row("Link visits", d.LinkVisits, 1)
 		// The site's own count of what those visitors did, in name order.

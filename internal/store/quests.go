@@ -79,7 +79,7 @@ func (s *Store) QuestProgress(ctx context.Context, q core.Quest) (float64, error
 		bind = append(window, args...)
 
 	case core.MetricUnits:
-		query = `SELECT COALESCE(SUM(CASE WHEN ` + isPaidUnit + ` THEN e.quantity ELSE 0 END), 0)
+		query = `SELECT COALESCE(SUM(CASE WHEN ` + hasProceeds + ` THEN e.quantity ELSE 0 END), 0)
                  FROM events e
                  WHERE ` + ledgerRows + ` AND e.day BETWEEN ? AND ?` + where
 		bind = append(window, args...)
@@ -147,7 +147,7 @@ func (s *Store) QuestProgress(ctx context.Context, q core.Quest) (float64, error
 func (s *Store) MetricDays(ctx context.Context) (map[core.Metric]int, error) {
 	checks := map[core.Metric]string{
 		core.MetricRevenue:     `SELECT COUNT(DISTINCT e.day) FROM events e WHERE ` + ledgerRows + ` AND e.amount_base <> 0`,
-		core.MetricUnits:       `SELECT COUNT(DISTINCT e.day) FROM events e WHERE ` + ledgerRows + ` AND ` + isPaidUnit + ` AND e.quantity > 0`,
+		core.MetricUnits:       `SELECT COUNT(DISTINCT e.day) FROM events e WHERE ` + ledgerRows + ` AND ` + hasProceeds + ` AND e.quantity > 0`,
 		core.MetricInstalls:    `SELECT COUNT(DISTINCT day) FROM events WHERE kind = 'install'`,
 		core.MetricSubscribers: `SELECT COUNT(DISTINCT day) FROM events WHERE kind = 'subscription_snapshot'`,
 		core.MetricDrops:       `SELECT COUNT(DISTINCT e.day) FROM drops d JOIN events e ON e.id = d.event_id`,

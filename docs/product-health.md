@@ -34,6 +34,13 @@ Have your analytics backend send a daily aggregate to `POST /api/usage` after ea
   "retained": 6,
   "engagement": {
     "new_users": 30,
+    "cohort_1": 25,
+    "retained_1": 11,
+    "cohort_30": 20,
+    "retained_30": 3,
+    "first_payers": 4,
+    "paywall_viewers": 10,
+    "paywall_payers": 2,
     "previous_active_28d": 500,
     "inactive_28d": 110,
     "features": { "note_shared": 39, "favorite_saved": 58 }
@@ -47,19 +54,29 @@ The same app and day replace the entire previous reading. Include any existing M
 | --- | --- | --- |
 | Did new users reach a meaningful milestone? | Of distinct new users on the day, count how many completed the chosen action that day as `activated`. Include `new_users` to show a rate. | 12 of 30, or 40% |
 | Who came back on day seven? | Set `cohort` to the number who started exactly seven days earlier. Count those same users active today as `retained`. | 6 of 24, or 25% |
+| Who came back after one or 30 days? | Pair `cohort_1` with `retained_1` and `cohort_30` with `retained_30`. Use each group's original start day and measure activity exactly that many days later. | 11 of 25 and 3 of 20 |
+| Who paid for the first time? | Count distinct active users making their first verified payment across all paths as `first_payers`. Exclude promotions, renewals, restores and test transactions. | 4 first payments |
+| Did a first paywall visit lead to payment? | Report distinct first-time viewers as `paywall_viewers`. Count only those same viewers making their first payment after seeing the offer that UTC day as `paywall_payers`. | 2 of 10, or 20% |
 | Who stopped using the app? | Of users active in the preceding 28 days, count those entirely absent in the latest 28 days. Supply both values together. Billing status is separate. | 110 of 500, or 22% |
 | Which features see use? | For each of up to 20 features, count distinct active users who used it that day. | 39 of 180 shared a note |
 
-Activation and day-seven rates use total successes divided by total eligible users across reporting days. Loot compares rates only when both four-week periods have all 28 days and at least 100 eligible users each. A drop of five percentage points prompts an investigation. It cannot prove what caused a change. Inactivity is a snapshot, so consecutive readings are never added.
+Supply both members of each optional pair or omit both. Report only measured populations. If you only have unrelated page views and store totals, omit paywall conversion. Purchases after the first view day still count toward first payments on their payment date. An app with a long free trial should also evaluate mature cohorts at a fixed age. A purchase-day count is separate from [campaign credit](acquisition.md) on the acquisition date. Never sum the two.
+
+Read the report with `loot_product_health`. The original `retention` field covers day seven. `retention_1`, `retention_30` and `paywall` have the same count, base and coverage fields. A zero base has no rate. Missing `first_payers` is null and `payer_days` counts days with a measurement.
+
+Activation, return and paywall rates use total successes divided by total eligible users across reporting days. Loot compares rates only when both four-week periods have all 28 days and at least 100 eligible users each. A drop of five percentage points prompts an investigation. It cannot prove what caused a change. Inactivity is a snapshot, so consecutive readings are never added.
 
 ### Example daily query
 
-This SQLite query assumes one app's event history with a stable local user key, UTC dates and meaningful activity events. Replace the sample actions with your own. Run it in the app's analytics job, then send its one JSON result to Loot. Keep full history for first-use dates and at least 56 days for inactivity. Skip incomplete imports rather than treating them as zero.
+This SQLite query assumes one app's event history with a stable local user key, UTC dates and meaningful activity events. Replace the sample actions with your own. The example assumes your backend has already verified first payments and flagged the subset that followed a first paywall view on the same day. Remove the corresponding output fields when those events are unavailable. Run it in the app's analytics job, then send its one JSON result to Loot. Keep full history for first-use dates and at least 56 days for inactivity. Skip incomplete imports rather than treating them as zero.
 
 ```sql
 WITH daily AS (
   SELECT user_key,
          min(day) AS first_day,
+         min(CASE WHEN action = 'first_paywall_view' THEN day END) AS first_wall,
+         min(CASE WHEN action = 'verified_first_payment' THEN day END) AS first_paid,
+         max(day = :day AND action = 'first_payment_after_first_wall_today') AS converted,
          max(day = :day) AS active,
          max(day = :day AND action = 'note_saved') AS saved,
          max(day = :day AND action = 'note_shared') AS shared,
@@ -76,6 +93,13 @@ SELECT json_object(
   'cohort', count(*) FILTER (WHERE first_day = date(:day, '-7 days')),
   'retained', count(*) FILTER (WHERE first_day = date(:day, '-7 days') AND active),
   'engagement', json_object(
+    'cohort_1', count(*) FILTER (WHERE first_day = date(:day, '-1 day')),
+    'retained_1', count(*) FILTER (WHERE first_day = date(:day, '-1 day') AND active),
+    'cohort_30', count(*) FILTER (WHERE first_day = date(:day, '-30 days')),
+    'retained_30', count(*) FILTER (WHERE first_day = date(:day, '-30 days') AND active),
+    'first_payers', count(*) FILTER (WHERE first_paid = :day),
+    'paywall_viewers', count(*) FILTER (WHERE first_wall = :day),
+    'paywall_payers', count(*) FILTER (WHERE first_wall = :day AND first_paid = :day AND converted),
     'new_users', count(*) FILTER (WHERE first_day = :day),
     'previous_active_28d', count(*) FILTER (WHERE prior),
     'inactive_28d', count(*) FILTER (WHERE prior AND NOT recent),
