@@ -11,9 +11,9 @@ import (
 // BriefDay keeps enough detail to attribute a change without fetching or
 // exposing individual purchases. It follows the Vault ledger exactly.
 type BriefDay struct {
-	App, Source, Day string
-	Revenue          float64
-	Units, Refunds   int
+	App, Source, Day                     string
+	Revenue                              float64
+	Units, PaidUnits, FreeUnits, Refunds int
 }
 
 func (s *Store) BriefLedger(ctx context.Context, from, to string) ([]BriefDay, error) {
@@ -21,6 +21,8 @@ func (s *Store) BriefLedger(ctx context.Context, from, to string) ([]BriefDay, e
 	rows, err := s.q.QueryContext(ctx, `
 		SELECT e.product, e.source, e.day, COALESCE(SUM(e.amount_base),0),
 		       SUM(CASE WHEN `+isPaidUnit+` THEN e.quantity ELSE 0 END),
+		       SUM(CASE WHEN `+hasProceeds+` THEN e.quantity ELSE 0 END),
+		       SUM(CASE WHEN `+isPaidUnit+` AND e.amount_base = 0 THEN e.quantity ELSE 0 END),
 		       SUM(CASE WHEN `+isRefund+` THEN ABS(e.quantity) ELSE 0 END)
 		FROM events e
 		WHERE `+ledgerRows+` AND e.day BETWEEN ? AND ?`+scope+`
@@ -33,7 +35,7 @@ func (s *Store) BriefLedger(ctx context.Context, from, to string) ([]BriefDay, e
 	var result []BriefDay
 	for rows.Next() {
 		var d BriefDay
-		if err := rows.Scan(&d.App, &d.Source, &d.Day, &d.Revenue, &d.Units, &d.Refunds); err != nil {
+		if err := rows.Scan(&d.App, &d.Source, &d.Day, &d.Revenue, &d.Units, &d.PaidUnits, &d.FreeUnits, &d.Refunds); err != nil {
 			return nil, err
 		}
 		result = append(result, d)

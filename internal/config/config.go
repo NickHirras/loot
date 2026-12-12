@@ -201,6 +201,8 @@ type GoogleAnalyticsProperty struct {
 	Platforms []string `yaml:"platforms"`
 	// FeatureEvents optionally tracks daily active users by GA4 event name.
 	FeatureEvents []string `yaml:"feature_events"`
+	// MetaAttribution reads opt-in Android acquisition data for Meta ad IDs.
+	MetaAttribution bool `yaml:"meta_attribution"`
 }
 
 // MetaAds configures the Meta (Facebook and Instagram) ads source: per-ad

@@ -29,7 +29,7 @@ const (
 	// MetricRevenue sums ledger revenue in the display currency, exactly as
 	// the vault does: ledger rows only, sales_day summaries excluded.
 	MetricRevenue Metric = "revenue"
-	// MetricUnits counts paid units on ledger rows (the vault's predicate).
+	// MetricUnits counts ledger units with positive proceeds.
 	MetricUnits Metric = "units"
 	// MetricInstalls sums `install` events, preferring a source's overview
 	// rows over its per-country rows so a source that reports both is not

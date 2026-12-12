@@ -152,7 +152,7 @@ func (g *Generator) Run(ctx context.Context) ([]core.Quest, error) {
 		{
 			metric: core.MetricUnits, start: weekStart, end: weekEnd,
 			prevStart: prevWeekStart, prevEnd: prevWeekEnd, growth: growthStandard,
-			title: func(t string) string { return "Units: beat last week · " + t },
+			title: func(t string) string { return "Beat last week's paid units · " + t },
 		},
 		{
 			metric: core.MetricInstalls, start: weekStart, end: weekEnd,

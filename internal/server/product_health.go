@@ -10,13 +10,18 @@ import (
 )
 
 type productHealth struct {
-	App        string                 `json:"app"`
-	Activity   []store.ActivityChange `json:"activity"`
-	Activation productRate            `json:"activation"`
-	Retention  productRate            `json:"retention"`
-	Inactivity *productRate           `json:"inactivity,omitempty"`
-	Features   []productFeature       `json:"features"`
-	Next       string                 `json:"next"`
+	Day1        productRate            `json:"retention_1"`
+	Day30       productRate            `json:"retention_30"`
+	Paywall     productRate            `json:"paywall"`
+	FirstPayers *int                   `json:"first_payers"`
+	PayerDays   int                    `json:"payer_days"`
+	App         string                 `json:"app"`
+	Activity    []store.ActivityChange `json:"activity"`
+	Activation  productRate            `json:"activation"`
+	Retention   productRate            `json:"retention"`
+	Inactivity  *productRate           `json:"inactivity,omitempty"`
+	Features    []productFeature       `json:"features"`
+	Next        string                 `json:"next"`
 }
 
 type productRate struct {
@@ -61,19 +66,39 @@ func (p *productHealth) addFeatures(source, day string, active int, features map
 }
 
 func (p *productHealth) assess(days []store.UsageDay, from string) {
-	var activation, retention productRate
+	var activation, retention, day1, day30, paywall productRate
 	var latest *store.UsageDay
 	prev := make(map[string]int, len(days))
 	for i := range days {
 		d := &days[i]
 		prev[d.Day] = d.Active
 		a, r := &activation, &retention
+		one, thirty, wall := &day1, &day30, &paywall
 		if d.Day >= from {
 			a, r = &p.Activation, &p.Retention
+			one, thirty, wall = &p.Day1, &p.Day30, &p.Paywall
 			latest = d
 		}
-		r.add(d.Day, d.Retained, d.Cohort)
+		if d.ReportsDay7() {
+			r.add(d.Day, d.Retained, d.Cohort)
+		}
 		if e := d.Engagement; e != nil {
+			if e.Cohort1 != nil && e.Retained1 != nil {
+				one.add(d.Day, *e.Retained1, *e.Cohort1)
+			}
+			if e.Cohort30 != nil && e.Retained30 != nil {
+				thirty.add(d.Day, *e.Retained30, *e.Cohort30)
+			}
+			if e.PaywallViewers != nil && e.PaywallPayers != nil {
+				wall.add(d.Day, *e.PaywallPayers, *e.PaywallViewers)
+			}
+			if d.Day >= from && e.FirstPayers != nil {
+				if p.FirstPayers == nil {
+					p.FirstPayers = new(int)
+				}
+				*p.FirstPayers += *e.FirstPayers
+				p.PayerDays++
+			}
 			if e.NewUsers != nil {
 				a.add(d.Day, d.Activated, *e.NewUsers)
 			}
@@ -102,6 +127,9 @@ func (p *productHealth) assess(days []store.UsageDay, from string) {
 		p.addFeatures(c.Source, c.Day, c.DailyActive, c.Features)
 	}
 	sort.SliceStable(p.Features, func(i, j int) bool { return p.Features[i].Name < p.Features[j].Name })
+	p.Day1.declining(day1)
+	p.Day30.declining(day30)
+	p.Paywall.declining(paywall)
 	activationDown := p.Activation.declining(activation)
 	retentionDown := p.Retention.declining(retention)
 	switch {

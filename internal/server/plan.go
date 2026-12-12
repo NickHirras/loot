@@ -120,9 +120,29 @@ func (s *Server) savePlan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) saveUsage(w http.ResponseWriter, r *http.Request) {
-	var u store.UsageDay
-	if !readPlanning(w, r, &u) {
+	var in struct {
+		store.UsageDay
+		Cohort   *int `json:"cohort"`
+		Retained *int `json:"retained"`
+	}
+	if !readPlanning(w, r, &in) {
 		return
+	}
+	u := in.UsageDay
+	if (in.Cohort == nil) != (in.Retained == nil) {
+		writeJSON(w, 400, map[string]string{"error": "Supply both cohort and retained or omit both"})
+		return
+	}
+	if in.Cohort == nil {
+		if u.Engagement == nil {
+			u.Engagement = &store.Engagement{}
+		}
+		u.Engagement.MissingDay7 = true
+	} else {
+		u.Cohort, u.Retained = *in.Cohort, *in.Retained
+		if u.Engagement != nil {
+			u.Engagement.MissingDay7 = false
+		}
 	}
 	u.App = strings.TrimSpace(u.App)
 	d, err := time.Parse(time.DateOnly, u.Day)
@@ -131,7 +151,7 @@ func (s *Server) saveUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !u.ValidEngagement() {
-		writeJSON(w, 400, map[string]string{"error": "Check new users, inactive users and feature counts against their denominators"})
+		writeJSON(w, 400, map[string]string{"error": "Check activation, retention, paywall and feature counts against their denominators"})
 		return
 	}
 	u.Currency = strings.ToUpper(strings.TrimSpace(u.Currency))

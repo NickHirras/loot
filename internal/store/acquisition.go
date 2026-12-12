@@ -56,10 +56,11 @@ func (s *Store) HasAcquisition(ctx context.Context) (bool, error) {
 }
 
 type AcquisitionReport struct {
-	From     string           `json:"from"`
-	To       string           `json:"to"`
-	Currency string           `json:"currency"`
-	Rows     []AcquisitionRow `json:"rows"`
+	From     string               `json:"from"`
+	To       string               `json:"to"`
+	Currency string               `json:"currency"`
+	Rows     []AcquisitionRow     `json:"rows"`
+	GA4Meta  []ObservedMetaReport `json:"ga4_meta,omitempty"`
 }
 
 type AcquisitionRow struct {
@@ -199,7 +200,8 @@ func (s *Store) Acquisition(ctx context.Context, from, to string, opts FunnelOpt
 		}
 		return cmp.Or(strings.Compare(a.App, b.App), strings.Compare(a.Source, b.Source), strings.Compare(a.Channel, b.Channel), strings.Compare(a.AssetID, b.AssetID)) < 0
 	})
-	return rep, nil
+	rep.GA4Meta, err = s.observedMeta(ctx, from, to, rep.Rows)
+	return rep, err
 }
 
 // HasAdOutcomes distinguishes an observed zero from a missing first-payment

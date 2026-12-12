@@ -31,9 +31,11 @@ const ledgerRows = `e.is_ledger = 1 AND e.kind <> 'sales_day'`
 
 const isRefund = `(e.kind = 'refund' OR e.quantity < 0)`
 
-// Free downloads are ledger rows (they carry a country and feed settlements)
-// but they are not sales, so units counts only paid, non-refund quantity.
+// Historical Vault units include zero-proceeds purchases such as promo codes.
+// Downloads and refunds are separate. Commercial targets require positive proceeds.
 const isPaidUnit = `NOT ` + isRefund + ` AND e.kind <> 'download'`
+
+const hasProceeds = isPaidUnit + ` AND e.amount_base > 0`
 
 // VaultRange is the window a summary covers, inclusive of both days.
 type VaultRange struct {

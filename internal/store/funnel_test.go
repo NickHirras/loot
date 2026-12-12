@@ -269,6 +269,7 @@ func TestFunnelStoreStages(t *testing.T) {
 		ledger("appstore", "download", "2026-03-09", 6, 0, "as:dl:9"),
 		ledger("appstore", "sale", "2026-03-09", 2, 5, "as:sale:9"),
 		ledger("appstore", "iap", "2026-03-09", 1, 3, "as:iap:9"),
+		ledger("appstore", "iap", "2026-03-09", 24, 0, "as:promo:9"),
 		ledger("appstore", "refund", "2026-03-09", -1, -2.5, "as:ref:9"),
 		ledger("appstore", "download", "2026-03-11", 4, 0, "as:dl:11"),
 		// Play: its install report is the installs; overview and country
@@ -282,6 +283,9 @@ func TestFunnelStoreStages(t *testing.T) {
 	d9 := dayOf(t, rep, "2026-03-09")
 	if got := intv(d9.Installs); got != 6+2+10 {
 		t.Errorf("installs = %v, want 18", got)
+	}
+	if intv(d9.FreePurchases) != 24 || intv(rep.Totals.FreePurchases) != 24 || intv(rep.Totals.Purchases) != 6 {
+		t.Fatalf("promotion mixed with paid purchases: %+v", rep.Totals)
 	}
 	if got := intv(d9.Purchases); got != 2+1+3 {
 		t.Errorf("purchases = %v, want 6 paid units", got)
@@ -299,7 +303,7 @@ func TestFunnelStoreStages(t *testing.T) {
 	}
 	// Nothing has reported the 12th yet: nil, not zero.
 	d12 := dayOf(t, rep, "2026-03-12")
-	if d12.Installs != nil || d12.Purchases != nil || d12.Revenue != nil {
+	if d12.Installs != nil || d12.Purchases != nil || d12.FreePurchases != nil || d12.Revenue != nil {
 		t.Errorf("an unreported day should be nil: %+v", d12)
 	}
 	if rep.AsOf["installs"] != "2026-03-11" || rep.AsOf["sales"] != "2026-03-11" || rep.AsOf["ads"] != "2026-03-12" {
@@ -360,5 +364,19 @@ func TestLinkEvents(t *testing.T) {
 	}
 	if l := rep.Links[2]; l.Label != "shared" || len(l.AdIDs) != 2 || l.Events["tap"] != 1 {
 		t.Errorf("shared link = %+v, want both ads and tap 1", l)
+	}
+}
+
+func TestPartialTrackingPreservesObservedAdsWithoutCreatingAggregateRates(t *testing.T) {
+	st := newStore(t)
+	known := core.AdDay{AdID: "same", Currency: "USD", Spend: 4, Conversions: 3, Tracked: true}
+	unknown := core.AdDay{AdID: "same", Currency: "USD", Spend: 8}
+	insertAll(t, st, adDay(t, "A", "2026-03-09", t0, known), adDay(t, "B", "2026-03-09", t0.Add(time.Minute), unknown), adDay(t, "A", "2026-03-10", t0, known))
+	rep := funnel(t, st, "2026-03-09", "2026-03-10", store.FunnelOptions{})
+	if len(rep.Ads) != 2 || rep.Totals.Conversions != nil || rep.Days[0].Conversions != nil || intv(rep.Days[1].Conversions) != 3 {
+		t.Fatalf("missing tracking became a measured result: %+v", rep)
+	}
+	if scoped := funnel(t, st.Scoped("A"), "2026-03-09", "2026-03-10", store.FunnelOptions{}); intv(scoped.Totals.Conversions) != 6 {
+		t.Fatalf("unrelated ad hid tracked results: %+v", scoped)
 	}
 }

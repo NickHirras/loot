@@ -20,8 +20,8 @@
   /** The generic word is a capitalised stage name in a list and a noun mid-sentence. */
   const conversionName = $derived(report?.conversion_label || m.road_conversion_generic())
   const conversionInline = $derived(report?.conversion_label || m.road_conversion_generic_inline())
-  /** True when ads ran but none of them reports the chosen conversion at all. */
-  const untracked = $derived(!!report && report.ads.length > 0 && report.ads.every((a) => !a.tracked))
+  /** A complete rate requires a signal for every day with ad spend. */
+  const untracked = $derived(!!report && report.totals.spend !== null && report.totals.conversions === null)
 
   // ------------------------------------------------------------- formatting
 
@@ -121,7 +121,7 @@
             : m.road_day_taps_only({ count: d.link_clicks, countText: integer(d.link_clicks) }),
         )
       }
-      if (d.conversions !== null && !untracked) {
+      if (d.conversions !== null) {
         lines.push(m.road_day_conversions({ label: conversionName, count: integer(d.conversions) }))
       }
     }
@@ -380,7 +380,10 @@
       name: m.road_stage_purchases(),
       explain: m.road_explain_purchases(),
       value: t.purchases,
-      details: [t.revenue !== null && t.purchases ? m.road_worth({ revenue: money(t.revenue) }) : ''],
+      details: [
+        t.revenue !== null && t.purchases ? m.road_worth({ revenue: money(t.revenue) }) : '',
+        t.free_purchases ? m.road_free_purchases({ count: integer(t.free_purchases) }) : '',
+      ],
       everyone: true,
     })
     return list
@@ -667,7 +670,7 @@
               </tr>
             </thead>
             <tbody>
-              {#each ads as ad (ad.source + ad.ad_id)}
+              {#each ads as ad ([ad.app, ad.source, ad.ad_id].join('\x1f'))}
                 <tr>
                   <th scope="row" class="ad-cell">
                     <span class="ad-title">{ad.ad}</span>
@@ -691,7 +694,7 @@
         <!-- The same rows as cards on a phone, where eight columns cannot fit
              and sideways scrolling would hide the ad's name from its numbers. -->
         <ul class="ads-cards">
-          {#each ads as ad (ad.source + ad.ad_id)}
+          {#each ads as ad ([ad.app, ad.source, ad.ad_id].join('\x1f'))}
             <li>
               <div class="ad-card-top">
                 <div class="ad-cell">
@@ -753,7 +756,7 @@
                 <td class="num">{count(d.impressions)}</td>
                 <td class="num">{count(d.link_clicks)}</td>
                 <td class="num">{count(d.landing_page_views)}</td>
-                <td class="num">{untracked ? '—' : count(d.conversions)}</td>
+                <td class="num">{count(d.conversions)}</td>
                 <td class="num">{count(d.link_visits)}</td>
                 {#if report.site_event}<td class="num">{count(d.site_events)}</td>{/if}
                 <td class="num">{count(d.installs)}</td>

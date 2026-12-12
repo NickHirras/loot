@@ -1222,11 +1222,13 @@ export interface FunnelDay {
   /** From the stores, for every customer, not only the ones an ad sent. */
   installs: number | null
   purchases: number | null
+  free_purchases?: number | null
   revenue: number | null
 }
 
 /** One ad's totals over the report's days. */
 export interface FunnelAd {
+  app?: string
   source: string
   ad_id: string
   ad: string

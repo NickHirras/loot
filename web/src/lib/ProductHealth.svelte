@@ -18,10 +18,22 @@
     activity: Reading[]
     activation: Rate
     retention: Rate
+    retention_1: Rate
+    retention_30: Rate
+    paywall: Rate
+    first_payers: number | null
+    payer_days: number
     inactivity?: Rate
     features: Feature[]
     next: keyof typeof actions
   }
+  const missingMetrics = (p: Health) => [
+    !p.retention_1.days && m.ph_return_day({ day: 1 }),
+    !p.retention.days && m.ph_return(),
+    !p.retention_30.days && m.ph_return_day({ day: 30 }),
+    !p.paywall.days && m.ph_paywall(),
+    !p.payer_days && m.ph_payers(),
+  ].filter(Boolean).join(', ')
   type Report = { from: string; to: string; products: Health[] }
   const guide = 'https://github.com/NickHirras/loot/blob/main/docs/product-health.md'
   const pct = (a: number, b: number) => (100 * a / b).toFixed(1) + '%'
@@ -51,6 +63,8 @@
         : m.ph_coverage({ count: integer(r.count), total: integer(r.base), days: r.days })}</small>
       {#if r.previous != null}<small>{m.ph_was({ rate: r.previous.toFixed(1) })}</small>{/if}
     </div>
+  {:else if r.days}
+    <div>{label}<b>—</b><small>{m.ph_no_base()}</small></div>
   {/if}
 {/snippet}
 
@@ -63,6 +77,7 @@
       <p>{m.ph_window({ from: data.from, to: data.to })}</p>
       <div class="products">
         {#each data.products as p}
+          {@const missing = missingMetrics(p)}
           <article class="sheet" id={'activity-' + p.app} tabindex="-1">
             <h3>{p.app}</h3>
             <p>{actions[p.next]()}</p>
@@ -85,12 +100,23 @@
                 </div>
               </div>
             {/each}
-            {#if p.activation.base || p.retention.base || p.inactivity?.base}
+            {#if p.activation.days || p.retention.days || p.retention_1.days || p.retention_30.days || p.inactivity?.days || p.paywall.days || p.first_payers != null}
               <div class="facts">
                 {@render metric(m.ph_activation(), p.activation)}
+                {@render metric(m.ph_return_day({ day: 1 }), p.retention_1)}
                 {@render metric(m.ph_return(), p.retention)}
+                {@render metric(m.ph_return_day({ day: 30 }), p.retention_30)}
+                {@render metric(m.ph_paywall(), p.paywall)}
+                {#if p.first_payers != null}
+                  <div>{m.ph_payers()}<b>{integer(p.first_payers)}</b>
+                    <small>{m.ph_payer_days({ days: p.payer_days })}</small>
+                  </div>
+                {/if}
                 {#if p.inactivity}{@render metric(m.ph_away(), p.inactivity, true)}{/if}
               </div>
+            {/if}
+            {#if missing}
+              <p><small>{m.ph_unmeasured({ metrics: missing })}</small></p>
             {/if}
             {#if p.features.length}
               <div class="usage">
@@ -106,9 +132,10 @@
               </div>
             {/if}
             <div class="links">
-              {#if p.next === 'measure'}
+              {#if missing || p.next === 'measure'}
                 <a href={guide} target="_blank" rel="noreferrer">{m.ph_setup()} ↗</a>
-              {:else}
+              {/if}
+              {#if p.next !== 'measure'}
                 <a href={withApp('#/plan', p.app)}>{m.ph_plan()} →</a>
               {/if}
             </div>

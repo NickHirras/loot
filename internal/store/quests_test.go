@@ -74,6 +74,8 @@ func TestQuestProgressMetrics(t *testing.T) {
 		ledgerRow("googleplay", "Weather", d1, "US", 3, 30, "gp:1"),
 		ledgerRow("appstore", "Notes", d3, "US", 99, 999, "as:outside"),
 
+		ledgerRow("appstore", "Notes", d1, "US", 24, 0, "as:gift"),
+
 		// Google Play reports the same day twice: one overview row and three
 		// country rows. Only the overview may count.
 		installRow("googleplay", "Weather", d1, "", 100, "gp:inst:overview"),

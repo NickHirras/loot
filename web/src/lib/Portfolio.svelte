@@ -43,8 +43,14 @@
       <div class="facts">
         {#if a.downloads != null}<div>{m.fb_downloads()}<b>{count(a.downloads)}</b></div>{/if}
         {#if a.recorded_days > 0 && (a.units || a.refunds || a.downloads != null)}
-          <div>{m.fb_units()}<b>{integer(a.units)}</b></div>
+          <div>{m.fb_paid_units()}<b>{integer(a.paid_units)}</b></div>
+          {#if a.free_units}<div>{m.fb_free_units()}<b>{integer(a.free_units)}</b></div>{/if}
           <div>{m.fb_refunds()}<b>{integer(a.refunds)}</b></div>
+        {/if}
+        {#if a.usage?.first_payers != null}
+          <div>{m.ph_payers()}<b>{integer(a.usage.first_payers)}</b>
+            <small>{m.ph_payer_days({ days: a.usage.payer_days })}</small>
+          </div>
         {/if}
         {#if a.active != null}<div>
             {m.fb_subs()}<b>{count(a.active)}</b><small>{a.active_as_of}</small>

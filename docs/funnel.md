@@ -56,8 +56,11 @@ uses, by the same rules:
   Flathub). For a store without one (App Store, Microsoft Store), they are the
   first acquisitions in its financial report: free downloads and paid app
   sales. Updates and refunds are not installs.
-- Purchases are the vault's paid units: app sales, in-app purchases and
-  subscription payments.
+- `purchases` counts store units with positive proceeds from app sales,
+  in-app purchases and subscriptions. `free_purchases` counts units with
+  zero recorded proceeds, including promotional codes. Their sum matches
+  the historical Vault unit count for nonnegative sales. Neither number
+  counts unique first-time payers. See [acquisition](acquisition.md).
 - Revenue is the vault's revenue: store ledger rows only, refunds netted, and
   RevenueCat's realtime estimates left out.
 
@@ -76,6 +79,11 @@ installs. The report says how far each stage has got (`as_of` in the API).
 With several stores, the newest one decides: a day the App Store has reported
 but Google Play has not yet shows the App Store's installs alone until Play
 catches up.
+
+Conversions are blank when any spending ad on that day lacks a platform
+signal. This also blanks the period conversion total and rate. The per-ad
+rows still show reported results, each with its own tracking indicator.
+A missing action in a platform report alone cannot diagnose a broken tag.
 
 Ad numbers also change after the fact. A platform keeps revising a day for a
 week or so as late conversions are attributed to earlier clicks. Loot stores

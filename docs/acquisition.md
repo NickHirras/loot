@@ -59,3 +59,35 @@ A successful write returns 204. Repeating the same key **replaces the count**. S
 - A dash for payers means no outcome report was received. A reported zero can change as more payments arrive. The report counts only days sent by the integration.
 - **Spending days with payer reports** shows how much of an ad’s run can be matched. If coverage looks low, check the app, source, ad ID and acquisition dates.
 - **Spend per payer** divides reported ad spend by reported first-time payers. It appears only when every positive-spend day has an outcome, every positive outcome has matching spend, all amounts can be converted to the display currency, and there is at least one payer. It excludes other costs. A social post has no corresponding ad spend.
+
+## Observe Meta referrals in Android GA4
+
+For a Firebase app that already collects consented Android events, add
+`meta_attribution: true` to its existing `sources.googleanalytics.properties`
+entry. Keep the platform filter inclusive of Android. Restart Loot with the
+updated configuration. This optional read uses the existing read-only service
+account. It never sends app events to Meta.
+
+1. For a new ad, preserve the ad ID as an exact string in the Google Play
+   link's URL-encoded `referrer`. For example, its **decoded** contents
+   would be `utm_source=meta&utm_medium=paid&utm_campaign=demo&utm_content=123456789012345678`.
+   Use the stable ad ID. Leave click IDs and user identifiers out.
+2. Check a resolved link offline and compare `utm_content` to the ad ID
+   reported in Marketing. Confirm that the GA4 app property receives tagged
+   first sessions and purchase events in your own controlled testing.
+3. Read Marketing or `GET /api/acquisition?days=30`. The optional
+   `ga4_meta` array holds each property's latest successful snapshot.
+   Rows show first-session dates for matching ad IDs with spend in the
+   selected time range and product. GA4 calendar dates use the property's
+   time zone. Conversions later in the observation window count toward
+   the original cohort. The source refreshes 90 days through yesterday,
+   so recent results may change. Check `as_of` before interpreting them.
+
+GA4's [firstTimePurchasers](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema)
+counts first purchase events. Free redemptions can appear in that count,
+and gross purchase revenue can include repeat sales. Consent, missing
+referrers, store delays and unsupported links can limit coverage. Loot skips
+sampled, thresholded, truncated or restricted reports. An empty list of
+cohorts gives no evidence of a zero. Apple campaigns are outside this
+Android report. Use the billing export above for confirmed first payments
+and spend per payer. GA4 observations never create payer reports or income.

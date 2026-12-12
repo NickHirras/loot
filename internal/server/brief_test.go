@@ -269,3 +269,26 @@ func TestConnectedActivity(t *testing.T) {
 		t.Fatal("foreign currency MRR included")
 	}
 }
+
+func TestBriefSeparatesNoChargeUnits(t *testing.T) {
+	h := newHarness(t, false)
+	for _, e := range []core.Event{
+		{App: "A", Source: "appstore", Day: briefDay(1), Kind: "iap", Quantity: 24, IsLedger: true},
+		{App: "A", Source: "appstore", Day: briefDay(1), Kind: "download", Quantity: 30, IsLedger: true},
+		{App: "A", Source: "appstore", Day: briefDay(1), Kind: "iap", Quantity: 2, AmountBase: 7, IsLedger: true},
+		{App: "A", Source: "appstore", Day: briefDay(1), Kind: "refund", Quantity: -1, AmountBase: -7, IsLedger: true},
+		{App: "A", Source: "appstore", Day: briefDay(29), Kind: "iap", Quantity: 1, AmountBase: 5, IsLedger: true},
+		{App: "B", Source: "appstore", Day: briefDay(1), Kind: "iap", Quantity: 5, AmountBase: 13, IsLedger: true},
+	} {
+		insertBrief(t, h, e)
+	}
+	b := readBrief(t, h, "A")
+	for _, a := range []server.Business{b.Total, b.Apps[0]} {
+		if a.PaidUnits != 2 || a.FreeUnits != 24 || a.PreviousPaidUnits != 1 || a.PreviousFreeUnits != 0 || a.Units != 26 || a.Refunds != 1 || a.Revenue != 0 {
+			t.Fatal(a)
+		}
+	}
+	if readBrief(t, h, "").Total.PaidUnits != 7 {
+		t.Fatal("missing portfolio units")
+	}
+}

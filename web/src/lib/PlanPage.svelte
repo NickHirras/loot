@@ -39,7 +39,7 @@
   const money = (v: number) => currencyCompact(v, code)
   const base = $derived(brief.total)
   const forecast = $derived(base.forecast?.find((v) => v.days === days))
-  const metrics = { revenue: m.fb_revenue, units: m.fb_units, refunds: m.fb_refunds, active: m.decision_active }
+  const metrics = { revenue: m.fb_revenue, units: m.fb_paid_units, refunds: m.fb_refunds, active: m.decision_active }
   const target = $derived(projection(base, days, shift, assumeZero))
   const expenses = $derived(
     plan.items.filter((i) => i.kind === 'expense' && i.day >= brief.from && i.day <= brief.to),
@@ -182,10 +182,14 @@
     {/if}
   </section>
   <section class="sheet">
-    <h3>{m.fb_balance()}</h3>
+    <div class="split">
+      <h3>{m.fb_balance()}</h3>
+      {#if !editing}<button class="plain" onclick={() => begin('expense')}>+ {m.fb_expense()}</button>{/if}
+    </div>
     <div class="stat">{m.fb_revenue()}<b>{base.recorded_days ? money(base.revenue) : '—'}</b></div>
     <div class="stat">{m.fb_spend()}<b>{spend == null ? '—' : money(spend)}</b></div>
-    {#if expenses.length}<div class="stat">{m.fb_cost()}<b>{money(cost)}</b></div>{/if}
+    {#if expenses.length}<div class="stat">{m.fb_cost()}<b>{money(cost)}</b></div>
+    {:else}<small>{m.fb_missing_expenses()}</small>{/if}
     {#if base.recorded_days && !missing && (expenses.length || spend != null)}
       <div class="stat">{m.fb_left()}<b>{money(base.revenue - cost - (spend ?? 0))}</b></div>
     {/if}
@@ -211,7 +215,7 @@
       <label>
         {m.fb_kind()}
         <select bind:value={entry.kind} disabled={!!entry.id}>
-          {#each Object.entries(kinds).filter(([key]) => (key !== 'expense' && key !== 'release') || entry.kind === key) as [value, label]}<option {value}>{label()}</option>{/each}
+          {#each Object.entries(kinds).filter(([key]) => key !== 'release' || entry.kind === key) as [value, label]}<option {value}>{label()}</option>{/each}
         </select>
       </label>
       <label>

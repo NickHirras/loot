@@ -130,6 +130,7 @@ func (s *Server) weeklyAt(ctx context.Context, app string, now time.Time) (Weekl
 type weeklySales struct {
 	prior, current         float64
 	beforeRefunds, refunds int
+	paid, free             int
 	priorDays, days        int
 }
 
@@ -167,6 +168,8 @@ func (b *weeklyBuilder) sales(rows []store.BriefDay) {
 			} else {
 				a.current += r.Revenue
 				a.refunds += r.Refunds
+				a.paid += r.PaidUnits
+				a.free += r.FreeUnits
 			}
 		}
 		seen[key] = true
@@ -226,6 +229,9 @@ func (b *weeklyBuilder) sales(rows []store.BriefDay) {
 			}
 		}
 	}
+	if total.paid > 0 || total.free > 0 {
+		b.outcome("Stores recorded %d units with positive proceeds and %d with zero proceeds. Units can include repeat purchases.", total.paid, total.free)
+	}
 	if driver != "" && len(totals) > 2 {
 		b.outcome("Among apps with full reports, %s (%s %+.2f) had the largest revenue change.", driver, b.currency, largest)
 	}
@@ -237,12 +243,14 @@ func (b *weeklyBuilder) usage(rows []store.UsageDay) {
 	}
 	feeds := map[string]bool{}
 	var active, cohort, retained [2]int
+	completeRetention := true
 	for _, r := range rows {
 		feeds[r.App] = true
 		i := 0
 		if r.Day >= b.From {
 			i = 1
 		}
+		completeRetention = completeRetention && r.ReportsDay7()
 		active[i] += r.Active
 		cohort[i] += r.Cohort
 		retained[i] += r.Retained
@@ -260,7 +268,7 @@ func (b *weeklyBuilder) usage(rows []store.UsageDay) {
 	if active[0] >= 70 && float64(active[1]) <= 0.8*float64(active[0]) {
 		b.suggest(80, "Check the first drop in daily activity in Apps against the release timeline and error reports.")
 	}
-	if cohort[0] >= 20 && cohort[1] >= 20 {
+	if completeRetention && cohort[0] >= 20 && cohort[1] >= 20 {
 		prev, curr := 100*float64(retained[0])/float64(cohort[0]), 100*float64(retained[1])/float64(cohort[1])
 		b.outcome("Seven-day retention went from %.1f%% (%d of %d) to %.1f%% (%d of %d).", prev, retained[0], cohort[0], curr, retained[1], cohort[1])
 		if prev-curr >= 5 {

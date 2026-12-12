@@ -271,23 +271,23 @@ func (b *Brief) explain() {
 		if !a.Comparable {
 			continue
 		}
-		if a.PreviousRevenue > 0 && a.Revenue <= a.PreviousRevenue*0.9 && a.PreviousUnits >= 10 {
+		if a.PreviousRevenue > 0 && a.Revenue <= a.PreviousRevenue*0.9 && a.PreviousPaidUnits >= 10 {
 			var driver BriefSource
 			for _, d := range a.Sources {
 				if d.Revenue-d.PreviousRevenue < driver.Revenue-driver.PreviousRevenue {
 					driver = d
 				}
 			}
-			evidence := fmt.Sprintf("Revenue fell by %s. %s had the largest decline at %s. Units went from %s to %s.",
-				b.money(cents(a.PreviousRevenue-a.Revenue)), core.SourceDisplayName(driver.Source), b.money(cents(driver.PreviousRevenue-driver.Revenue)), core.HumanInt(int64(a.PreviousUnits)), core.HumanInt(int64(a.Units)))
+			evidence := fmt.Sprintf("Revenue fell by %s. %s had the largest decline at %s. Paid units went from %s to %s.",
+				b.money(cents(a.PreviousRevenue-a.Revenue)), core.SourceDisplayName(driver.Source), b.money(cents(driver.PreviousRevenue-driver.Revenue)), core.HumanInt(int64(a.PreviousPaidUnits)), core.HumanInt(int64(a.PaidUnits)))
 			action := "Compare refunds, product mix and pricing on that store before changing acquisition spend."
-			if a.Units < a.PreviousUnits {
+			if a.PaidUnits < a.PreviousPaidUnits {
 				action = "Start with that store. Check listing visits and conversion, then look at renewals and refunds."
 			}
 			b.Alerts = append(b.Alerts, BriefAlert{"attention", a.App, "Check the decline at " + a.App, evidence, action, "vault"})
-		} else if a.Refunds >= 5 && a.PreviousUnits >= 10 && a.Units >= 10 && a.Refunds >= 2*a.PreviousRefunds && float64(a.Refunds)/float64(a.Units) > 1.5*float64(a.PreviousRefunds)/float64(a.PreviousUnits) {
+		} else if a.Refunds >= 5 && a.PreviousPaidUnits >= 10 && a.PaidUnits >= 10 && a.Refunds >= 2*a.PreviousRefunds && float64(a.Refunds)/float64(a.PaidUnits) > 1.5*float64(a.PreviousRefunds)/float64(a.PreviousPaidUnits) {
 			b.Alerts = append(b.Alerts, BriefAlert{"watch", a.App, "Review refunds for " + a.App,
-				fmt.Sprintf("Refunds rose from %d to %d while units went from %d to %d.", a.PreviousRefunds, a.Refunds, a.PreviousUnits, a.Units),
+				fmt.Sprintf("Refunds rose from %d to %d while paid units went from %d to %d.", a.PreviousRefunds, a.Refunds, a.PreviousPaidUnits, a.PaidUnits),
 				"Check recent reviews and compare refund dates with release and pricing changes.", "vault"})
 		}
 	}

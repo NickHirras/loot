@@ -118,3 +118,21 @@ func TestExperimentMetricAPI(t *testing.T) {
 		t.Fatal(review)
 	}
 }
+
+func TestExpenseRoundTripAndPaidExperiment(t *testing.T) {
+	h := newHarness(t, false)
+	r, body := h.post(t, "/api/plan", fmt.Sprintf(`{"app":"A","day":"%s","title":"Hosting","kind":"expense","amount":9.99}`, briefDay(1)))
+	if r.StatusCode != 200 || body["amount"] != 9.99 || body["currency"] != "USD" {
+		t.Fatal(body)
+	}
+	for age := 1; age <= 15; age++ {
+		insertBrief(t, h, core.Event{App: "A", Source: "appstore", Day: briefDay(age), Kind: "iap", Quantity: 1, AmountBase: 4, IsLedger: true})
+	}
+	insertBrief(t, h, core.Event{App: "A", Source: "appstore", Day: briefDay(1), Kind: "iap", Quantity: 24, IsLedger: true})
+	_, e := h.post(t, "/api/plan", fmt.Sprintf(`{"app":"A","day":"%s","title":"Offer","kind":"experiment","metric":"units"}`, briefDay(8)))
+	_, p := h.get(t, "/api/plan?app=A")
+	check := p["checks"].(map[string]any)[fmt.Sprint(e["id"])].(map[string]any)
+	if len(p["items"].([]any)) != 2 || check["before"] != 7. || check["after"] != 7. {
+		t.Fatal(p)
+	}
+}

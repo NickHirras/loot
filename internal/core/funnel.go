@@ -180,13 +180,15 @@ type FunnelDay struct {
 	SiteEvents *int `json:"site_events"`
 	// Installs and Purchases come from the stores, for every customer, not
 	// only the ones an ad sent. No store says which ad an install came from.
-	Installs  *int     `json:"installs"`
-	Purchases *int     `json:"purchases"`
-	Revenue   *float64 `json:"revenue"`
+	Installs      *int     `json:"installs"`
+	Purchases     *int     `json:"purchases"`
+	FreePurchases *int     `json:"free_purchases"`
+	Revenue       *float64 `json:"revenue"`
 }
 
 // FunnelAd is one ad's totals over the report's days.
 type FunnelAd struct {
+	App              string  `json:"app"`
 	Source           string  `json:"source"`
 	AdID             string  `json:"ad_id"`
 	Ad               string  `json:"ad"`

@@ -221,7 +221,7 @@ type funnelAdState struct {
 }
 
 // funnelAds folds the newest ad_day snapshots into the days and one row per
-// (source, ad_id), appended to rep.Ads in the same order as the returned
+// (product, source, ad_id), appended to rep.Ads in the same order as the returned
 // states, which carry the URLs the link matching needs.
 func (s *Store) funnelAds(ctx context.Context, from, to, display string,
 	convert func(float64, string) (float64, bool), rep *core.FunnelReport, index map[string]int,
@@ -237,6 +237,7 @@ func (s *Store) funnelAds(ctx context.Context, from, to, display string,
 	type dayAgg struct {
 		spend                    float64
 		impr, clicks, lpv, convs int
+		unknown                  bool
 	}
 	agg := make([]dayAgg, len(rep.Days))
 	for _, r := range rows {
@@ -250,10 +251,10 @@ func (s *Store) funnelAds(ctx context.Context, from, to, display string,
 		}
 		spend := convertSpend(p.Spend, p.Currency, display, convert)
 
-		key := r.source + "\x1f" + p.AdID
+		key := r.product + "\x1f" + r.source + "\x1f" + p.AdID
 		st, ok := byKey[key]
 		if !ok {
-			st = &funnelAdState{ad: core.FunnelAd{Source: r.source, AdID: p.AdID, Series: make([]int, len(rep.Days))}}
+			st = &funnelAdState{ad: core.FunnelAd{App: r.product, Source: r.source, AdID: p.AdID, Series: make([]int, len(rep.Days))}}
 			byKey[key] = st
 			order = append(order, st)
 		}
@@ -268,7 +269,7 @@ func (s *Store) funnelAds(ctx context.Context, from, to, display string,
 		st.ad.LinkClicks += p.LinkClicks
 		st.ad.LandingPageViews += p.LandingPageViews
 		st.ad.Conversions += p.Conversions
-		st.ad.Tracked = st.ad.Tracked || p.Tracked
+		st.ad.Tracked = st.ad.Tracked || p.Tracked || p.Conversions > 0
 		st.ad.Series[i] += p.LandingPageViews
 
 		agg[i].spend += spend
@@ -276,6 +277,11 @@ func (s *Store) funnelAds(ctx context.Context, from, to, display string,
 		agg[i].clicks += p.LinkClicks
 		agg[i].lpv += p.LandingPageViews
 		agg[i].convs += p.Conversions
+		// Meta may omit an action entirely. A different ad's conversion
+		// cannot establish that this ad reported a measured zero.
+		if p.Spend > 0 && !p.Tracked && p.Conversions == 0 {
+			agg[i].unknown = true
+		}
 	}
 
 	// A day the ad platform has already reported past, with nothing on it, had
@@ -290,7 +296,9 @@ func (s *Store) funnelAds(ctx context.Context, from, to, display string,
 		rep.Days[i].Impressions = ptr(a.impr)
 		rep.Days[i].LinkClicks = ptr(a.clicks)
 		rep.Days[i].LandingPageViews = ptr(a.lpv)
-		rep.Days[i].Conversions = ptr(a.convs)
+		if !a.unknown {
+			rep.Days[i].Conversions = ptr(a.convs)
+		}
 	}
 
 	for _, st := range order {
@@ -518,7 +526,7 @@ func (s *Store) funnelSiteEvents(ctx context.Context, from, to, name string, rep
 //     store's first acquisitions in its ledger: free `download` and paid
 //     `sale` units. Updates, refunds and Snapcraft's "new devices" are not
 //     installs; RevenueCat is not a store report.
-//   - Purchases: the vault's paid units (isPaidUnit over ledgerRows): sales,
+//   - Purchases: units with positive proceeds over ledgerRows: sales,
 //     in-app purchases and subscription payments, refunds not netted.
 //   - Revenue: the vault's revenue, amount_base over ledgerRows, refunds
 //     netted. RevenueCat's estimates stay out, as they do in the vault.
@@ -571,10 +579,12 @@ func (s *Store) funnelStores(ctx context.Context, from, to string, rep *core.Fun
 	}
 
 	units := make([]int, len(rep.Days))
+	free := make([]int, len(rep.Days))
 	revenue := make([]float64, len(rep.Days))
 	rows, err = s.q.QueryContext(ctx, `
         SELECT e.day,
-               COALESCE(SUM(CASE WHEN `+isPaidUnit+` THEN e.quantity ELSE 0 END), 0),
+               COALESCE(SUM(CASE WHEN `+hasProceeds+` THEN e.quantity ELSE 0 END), 0),
+               COALESCE(SUM(CASE WHEN `+isPaidUnit+` AND e.amount_base = 0 THEN e.quantity ELSE 0 END), 0),
                COALESCE(SUM(e.amount_base), 0)
         FROM events e
         WHERE `+ledgerRows+` AND e.day BETWEEN ? AND ?`+strict+`
@@ -584,16 +594,16 @@ func (s *Store) funnelStores(ctx context.Context, from, to string, rep *core.Fun
 	}
 	for rows.Next() {
 		var (
-			day string
-			n   int
-			rev float64
+			day  string
+			n, z int
+			rev  float64
 		)
-		if err := rows.Scan(&day, &n, &rev); err != nil {
+		if err := rows.Scan(&day, &n, &z, &rev); err != nil {
 			rows.Close()
 			return fmt.Errorf("scan funnel sales: %w", err)
 		}
 		if i, ok := index[day]; ok {
-			units[i], revenue[i] = n, rev
+			units[i], free[i], revenue[i] = n, z, rev
 		}
 	}
 	err = rows.Err()
@@ -609,6 +619,7 @@ func (s *Store) funnelStores(ctx context.Context, from, to string, rep *core.Fun
 		}
 		if reported(day, rep.AsOf["sales"]) {
 			rep.Days[i].Purchases = ptr(units[i])
+			rep.Days[i].FreePurchases = ptr(free[i])
 			rep.Days[i].Revenue = ptr(round2(revenue[i]))
 		}
 	}
@@ -641,7 +652,11 @@ func funnelTotals(days []core.FunnelDay) core.FunnelDay {
 		}
 		**dst = round2(**dst + *v)
 	}
+	incomplete := false
 	for _, d := range days {
+		if d.Spend != nil && d.Conversions == nil {
+			incomplete = true
+		}
 		addF(&t.Spend, d.Spend)
 		addI(&t.Impressions, d.Impressions)
 		addI(&t.LinkClicks, d.LinkClicks)
@@ -657,7 +672,11 @@ func funnelTotals(days []core.FunnelDay) core.FunnelDay {
 		addI(&t.SiteEvents, d.SiteEvents)
 		addI(&t.Installs, d.Installs)
 		addI(&t.Purchases, d.Purchases)
+		addI(&t.FreePurchases, d.FreePurchases)
 		addF(&t.Revenue, d.Revenue)
+	}
+	if incomplete {
+		t.Conversions = nil
 	}
 	return t
 }
