@@ -82,6 +82,17 @@ for(const name of ['overview', 'apps', 'radar', 'plan', 'ask', 'road', 'brand'])
         await page.locator('.input-panel input[list]').inputValue() !== 'Orbit Weather') {
       throw new Error('The app comparison link lost its scope')
     }
+    await page.locator('.mast a[href="#/apps"]').click()
+    await page.locator('.products h3 a', {hasText:'Lumen Notes'}).waitFor()
+    if (new URL(page.url()).hash !== '#/apps' ||
+        await page.evaluate(() => localStorage.getItem('loot.scope')) !== null) {
+      throw new Error('The Apps breadcrumb did not clear the app selection')
+    }
+    await page.goBack()
+    await page.locator('.mast [aria-current="page"]', {hasText:'Orbit Weather'}).waitFor()
+    if (await page.locator('.products article').count() !== 1) {
+      throw new Error('Back did not restore the selected product')
+    }
     await page.goBack()
     await page.locator('.drivers a').filter({hasText:'Lumen Notes'}).waitFor()
   }

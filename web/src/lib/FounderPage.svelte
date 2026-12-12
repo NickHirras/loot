@@ -13,6 +13,7 @@
   import './founder.css'
 
   let { page }: { page: 'overview' | 'apps' | 'plan' } = $props()
+  const section = $derived(page === 'overview' ? m.fb_brief() : tabLabel(page))
   let brief = $state<Brief>()
   let plan = $state<Plan>()
   let radar = $state<Watch[]>([])
@@ -68,10 +69,15 @@
   {/if}
   {#if brief && total && plan}
     <div class="mast">
-      <div class="kicker">
-        {page === 'overview' ? m.fb_brief() : tabLabel(page)} <span> / </span>
-        {scope.label}
-      </div>
+      {#if scope.active}
+        <nav class="kicker" aria-label={m.scope_menu_label()}>
+          <a href={page === 'overview' ? '#/' : '#/' + page} title={m.scope_all_apps()}>{section}</a>
+          <span aria-hidden="true">/</span>
+          <bdi aria-current="page">{scope.label}</bdi>
+        </nav>
+      {:else}
+        <div class="kicker">{section} <span aria-hidden="true">/</span> {scope.label}</div>
+      {/if}
       <div class="dates">{dayLabel(brief.from)} – {dayLabel(brief.to, true)} <span>·</span> {m.fb_utc()}</div>
     </div>
     {#if page === 'plan'}

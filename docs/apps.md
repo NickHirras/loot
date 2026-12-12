@@ -206,6 +206,11 @@ first, then anything a source reported that no mapping claims, under a thin
   quests, codex, bosses. The feed is *replaced* rather than merged, because the
   cards on screen belong to the scope you have just left.
 - Tab links carry the scope, so navigating never loses it.
+- On Apps, select an app name to focus on it. Select **Apps** in the
+  breadcrumb to see all products again. The same shortcut works on the
+  founder brief and Plan. Back restores the previous view.
+- Opening the dashboard without a hash restores the remembered app.
+  An explicit section link such as `#/apps` opens all apps.
 - When scoped, the product name appears beside "Loot" in the header, once and
   quietly, so a screenshot is unambiguous.
 

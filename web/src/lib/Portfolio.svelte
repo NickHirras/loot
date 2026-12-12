@@ -48,7 +48,13 @@
   {#each brief.apps as a}
     <article class="sheet">
       <div class="split">
-        <h3>{a.app || m.fb_other()}</h3>
+        <h3>
+          {#if a.app && !scope.active}
+            <a href={withApp('#/apps', a.app)}>{a.app}</a>
+          {:else}
+            {a.app || m.fb_other()}
+          {/if}
+        </h3>
         {#if a.comparable && a.has_ledger}
           <strong class:down={a.revenue < a.previous_revenue} class:up={a.revenue > a.previous_revenue}>
             {delta(a.revenue, a.previous_revenue).label}

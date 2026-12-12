@@ -34,7 +34,12 @@ function readStored(): string {
 
 function readInitial(): string {
   if (typeof location === 'undefined') return ''
-  return appOf(location.hash) || readStored()
+  // A link to a section without an app opens all apps, even in a new tab.
+  if (location.hash) return appOf(location.hash)
+  const remembered = readStored()
+  // Give Back a scoped destination when the user opens the bare dashboard.
+  if (remembered) history.replaceState(history.state, '', withApp('#/', remembered))
+  return remembered
 }
 
 /** Everything that has to be re-read when the scope changes. */

@@ -92,6 +92,17 @@
 .founder .plain:hover {
   color: white;
 }
+.founder .mast a {
+  font-weight: inherit;
+  padding-block: 7px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.founder .mast a:focus-visible,
+.founder .products h3 a:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 3px;
+}
 .founder .plain {
   background: none;
   border: none;
