@@ -64,7 +64,8 @@ tail: ## Stream drops into this terminal
 .PHONY: test
 test: ## Run the Go tests
 	go test ./...
-	go -C tools/translate test ./...
+	# Catalog tests read files outside the translation module and Go test cache.
+	go -C tools/translate test ./... -count=1
 
 .PHONY: check
 check: ## Vet the Go code, validate the translations, type-check the frontend
