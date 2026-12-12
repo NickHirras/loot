@@ -294,13 +294,17 @@ func (s *Source) pollProperty(
 		return nil, "", err
 	}
 
-	payload, _ := json.Marshal(map[string]any{
+	// Only total rows get feature data. Omitted rows and failed lookups
+	// aren't evidence that a feature had zero users.
+	usage := s.featureUsage(ctx, prop, startDay, endDay)
+	metadata := map[string]any{
 		"property_id":    propID,
 		"metric":         metricNm,
 		"window_days":    window,
 		"platforms":      prop.Platforms,
 		"covers_android": coversAndroid(prop.Platforms),
-	})
+	}
+	payload, _ := json.Marshal(metadata)
 
 	totals := map[string]int{}
 	for _, r := range totResp.Rows {
@@ -362,6 +366,12 @@ func (s *Source) pollProperty(
 			continue
 		}
 		if tot := totals[day]; tot > 0 {
+			totalPayload := payload
+			if u := usage[day]; u != nil && u.Active > 0 && len(u.Features) > 0 {
+				metadata["feature_usage"] = u
+				totalPayload, _ = json.Marshal(metadata)
+				delete(metadata, "feature_usage")
+			}
 			events = append(events, core.Event{
 				ID:         core.NewIDAt(occurred),
 				Source:     Name,
@@ -373,7 +383,7 @@ func (s *Source) pollProperty(
 				Quantity:   tot,
 				DedupeKey:  fmt.Sprintf("ga4:audience:%s:%s:", propID, day),
 				Silent:     true,
-				Payload:    payload,
+				Payload:    totalPayload,
 			})
 		}
 		if byCC := countries[day]; len(byCC) > 0 {

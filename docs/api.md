@@ -175,7 +175,10 @@ Where listed, `?app=<product>` scopes a report to one canonical product (matchin
 | Endpoint | Query parameters | Notes |
 |---|---|---|
 | `GET /api/brief` | `app` | [Four-week business brief](brief.md), previous period, app contributions and alerts |
-| `GET /api/plan` | `app` | Timeline and latest 56 completed UTC days of aggregate product usage. Global context also appears in scoped results. |
+| `GET /api/product-health` | `app` | [Activity, activation, retention and features](product-health.md) |
+| `GET /api/subscription-health` | `app` | [Recurring revenue, trials, churn and renewal risk](subscription-health.md) |
+| `GET /api/acquisition` | `app`, `days` | [First-time payers by ad or post](acquisition.md) |
+| `GET /api/plan` | `app` | Automatic decision reviews, completed comparisons, timeline and latest 56 completed UTC days of aggregate product usage. Global context also appears in scoped results. |
 | `GET /api/radar` | `app` | [Watched targets](radar.md) with dated observations and public metric changes |
 | `GET /api/social` | `days=1..365` (default 30), `app` | Account and content performance through today |
 | `GET /api/ai/status` | — | Model availability, configured provider, host and model when enabled |
@@ -202,12 +205,13 @@ Where listed, `?app=<product>` scopes a report to one canonical product (matchin
 
 | Endpoint | Body | Purpose |
 |---|---|---|
-| `POST /api/plan` | `kind`, `title`, `day`, optional `app`, `note`, `outcome`, `done`, `amount`, `id` | Create or update a context, note, release, experiment, expense or goal. Expenses and goals require a positive amount in the display currency. |
+| `POST /api/plan` | `kind`, `title`, `day`, optional `app`, `metric` (experiments use `revenue`, `units`, `refunds` or product-only `active`), `note`, `outcome`, `done`, `amount`, `id` | Create or update a context, note, release, experiment, expense or goal. Expenses and goals require a positive amount in the display currency. |
 | `DELETE /api/plan/{id}` | — | Remove a plan entry |
-| `POST /api/usage` | `app`, `day`, `active`, `activated`, `cohort`, `retained`, optional `mrr` in the display `currency` | Replace one app's completed UTC day. The cohort started seven days earlier and retained users returned on this day. Omitting MRR clears that day’s MRR reading. |
+| `POST /api/acquisition` | `app`, `day`, `source`, `channel`, `asset_id`, `payers`, optional `title` | Replace one daily [first-payment cohort](acquisition.md) |
+| `POST /api/usage` | `app`, `day`, `active`, `activated`, `cohort`, `retained`, optional [`engagement`](product-health.md) and `mrr` in the display `currency` | Replace one app's completed UTC day. The cohort started seven days earlier and retained users returned on this day. Omitting MRR clears that day’s MRR reading. |
 | `POST /api/radar` | `url`, optional `kind`, `app`, `name`, `role`, `country`, `metric` | Add an Apple App Store or Google Play listing, or an external feed |
 | `POST /api/radar/{id}/observations` | `day`, `value` and/or `note` | Add a note or update a manual count |
-| `POST /api/radar/{id}` | `name`, `app`, `role` | Edit watch details while retaining all observations |
+| `POST /api/radar/{id}` | `name`, `app`, `role` | Edit metadata without losing observations. A [confirmed listing replacement](radar.md) starts fresh |
 | `DELETE /api/radar/{id}` | — | Remove a target and its observations |
 | `POST /api/ai/prepare` | `question`, optional `plan`, `reviews`, `peer_reviews`, `radar` booleans | Build a [prompt preview](ai.md#http-workflow) for the optional `?app=` scope |
 | `POST /api/ai/ask` | Same body and scope plus preview `digest` | Request an answer from the configured model |

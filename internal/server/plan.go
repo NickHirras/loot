@@ -16,10 +16,11 @@ import (
 )
 
 type Plan struct {
-	App    string              `json:"app"`
-	Items  []store.PlanItem    `json:"items"`
-	Usage  []store.UsageDay    `json:"usage"`
-	Checks map[int64]PlanCheck `json:"checks"`
+	Reviews map[int64]DecisionReview `json:"reviews"`
+	App     string                   `json:"app"`
+	Items   []store.PlanItem         `json:"items"`
+	Usage   []store.UsageDay         `json:"usage"`
+	Checks  map[int64]PlanCheck      `json:"checks"`
 }
 
 func (s *Server) buildPlan(ctx context.Context, app string) (Plan, error) {
@@ -32,28 +33,9 @@ func (s *Server) buildPlan(ctx context.Context, app string) (Plan, error) {
 	if err != nil {
 		return Plan{}, err
 	}
-	result := Plan{App: app, Items: items, Usage: days, Checks: map[int64]PlanCheck{}}
-	// Fetch the ledger once, only for timelines containing a recent test or release.
-	var ledger []store.BriefDay
-	queried := false
-	for _, item := range items {
-		if item.Kind != "experiment" && item.Kind != "release" {
-			continue
-		}
-		date, err := time.Parse(time.DateOnly, item.Day)
-		if err != nil || date.Before(now.AddDate(0, 0, -90).Truncate(24*time.Hour)) || !date.AddDate(0, 0, 7).Before(now.Truncate(24*time.Hour)) {
-			continue
-		}
-		if !queried {
-			ledger, err = s.Store.Scoped(app).BriefLedger(ctx, now.AddDate(0, 0, -97).Format(time.DateOnly), now.AddDate(0, 0, -1).Format(time.DateOnly))
-			if err != nil {
-				return Plan{}, err
-			}
-			queried = true
-		}
-		if check, ok := checkPlan(ledger, item.App, date); ok {
-			result.Checks[item.ID] = check
-		}
+	result := Plan{Reviews: map[int64]DecisionReview{}, App: app, Items: items, Usage: days, Checks: map[int64]PlanCheck{}}
+	if err := s.reviewDecisions(ctx, &result, now.Truncate(24*time.Hour)); err != nil {
+		return Plan{}, err
 	}
 	return result, nil
 }
@@ -103,6 +85,15 @@ func (s *Server) savePlan(w http.ResponseWriter, r *http.Request) {
 	i.App = strings.TrimSpace(i.App)
 	_, err := time.Parse(time.DateOnly, i.Day)
 	valid := i.ID >= 0 && i.Title != "" && len(i.Title) <= 600 && len(i.App) <= 256 && len(i.Note) <= 8000 && len(i.Outcome) <= 8000 && err == nil
+	switch i.Metric {
+	case "":
+	case "revenue", "units", "refunds":
+		valid = valid && (i.Kind == "experiment" || i.Kind == "release")
+	case "active":
+		valid = valid && i.Kind == "experiment" && i.App != ""
+	default:
+		valid = false
+	}
 	switch i.Kind {
 	case "context", "note", "release", "experiment":
 		i.Amount = 0
@@ -139,6 +130,10 @@ func (s *Server) saveUsage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "Supply the app, a completed UTC day and consistent counts"})
 		return
 	}
+	if !u.ValidEngagement() {
+		writeJSON(w, 400, map[string]string{"error": "Check new users, inactive users and feature counts against their denominators"})
+		return
+	}
 	u.Currency = strings.ToUpper(strings.TrimSpace(u.Currency))
 	if u.MRR != nil {
 		if *u.MRR < 0 || *u.MRR > 1e12 || (u.Currency != "" && u.Currency != s.displayCurrency()) {
@@ -154,34 +149,4 @@ func (s *Server) saveUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, u)
-}
-
-// PlanCheck compares two complete weeks around a change. The change day
-// itself may contain both versions, so it belongs to neither week.
-type PlanCheck struct {
-	Before float64 `json:"before"`
-	After  float64 `json:"after"`
-}
-
-func checkPlan(ledger []store.BriefDay, app string, date time.Time) (PlanCheck, bool) {
-	from, to, day := date.AddDate(0, 0, -7).Format(time.DateOnly), date.AddDate(0, 0, 7).Format(time.DateOnly), date.Format(time.DateOnly)
-	coverage := map[[2]string]int{}
-	var c PlanCheck
-	for _, d := range ledger {
-		if (app != "" && app != d.App) || d.Day < from || d.Day > to || d.Day == day {
-			continue
-		}
-		coverage[[2]string{d.App, d.Source}]++
-		if d.Day < day {
-			c.Before += d.Revenue
-		} else {
-			c.After += d.Revenue
-		}
-	}
-	for _, count := range coverage {
-		if count != 14 {
-			return PlanCheck{}, false
-		}
-	}
-	return PlanCheck{Before: cents(c.Before), After: cents(c.After)}, len(coverage) > 0
 }

@@ -67,11 +67,13 @@ async function shot(name) {
 // These views use only the isolated demo. A short run refreshes the README.
 await page.setViewportSize({width:1400,height:1040})
 for(const name of ['overview', 'apps', 'radar', 'plan', 'ask', 'road', 'brand']) {
-  await go(name==='overview'?'#/':'#/'+name, 1100)
+  await go(name==='overview'?'#/':name==='apps'?'#/apps?app=Lumen+Notes':'#/'+name, 1100)
   if (name==='overview') await page.locator('.hero h2').waitFor()
   if (name==='ask') await page.getByRole('button',{name:'Morning brief',exact:true}).click()
   if (name==='road') await page.locator('.decisions .judgment').first().waitFor()
-  if (name==='plan') await page.locator('input[type=range]').press('ArrowRight')
+  if (name==='plan') await page.locator('.estimates').waitFor()
+  if (name==='radar') await page.locator('article', {hasText:'Sunbeam Journal'}).getByRole('button', {name:/Details/}).click()
+  if (name==='apps') await page.locator('.engagement article').first().waitFor()
   await shot(name)
   if (name === 'radar') {
     await page.goto(BASE + '/#/radar?app=Lumen+Notes')
@@ -90,8 +92,8 @@ for(const name of ['overview', 'apps', 'radar', 'plan', 'ask', 'road', 'brand'])
     // A link can change both page and scope. Test without a reload so a
     // stale all-apps request cannot hide behind a correct initial load.
     await page.locator('.drivers a').filter({hasText:'Orbit Weather'}).click()
-    await page.locator('.products h3', {hasText:'Orbit Weather'}).waitFor()
-    if (await page.locator('.products article').count() !== 1 ||
+    await page.locator('.portfolio > .products h3', {hasText:'Orbit Weather'}).waitFor()
+    if (await page.locator('.portfolio > .products article').count() !== 1 ||
         await page.locator('.mast [aria-current="page"]').textContent() !== 'Orbit Weather') {
       throw new Error('The app comparison link lost its scope')
     }
@@ -103,12 +105,17 @@ for(const name of ['overview', 'apps', 'radar', 'plan', 'ask', 'road', 'brand'])
     }
     await page.goBack()
     await page.locator('.mast [aria-current="page"]', {hasText:'Orbit Weather'}).waitFor()
-    if (await page.locator('.products article').count() !== 1) {
+    if (await page.locator('.portfolio > .products article').count() !== 1) {
       throw new Error('Back did not restore the selected product')
     }
     await page.goBack()
     await page.locator('.drivers a').filter({hasText:'Lumen Notes'}).waitFor()
   }
+}
+if (process.argv.includes('--brief')) {
+  await go('#/vault', 1100)
+  await page.locator('.vault article').first().waitFor()
+  await shot('vault')
 }
 await page.setViewportSize({width:1400,height:900})
 if (process.argv.includes('--brief')) {

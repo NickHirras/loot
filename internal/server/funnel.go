@@ -70,6 +70,13 @@ func (s *Server) handleFunnel(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, "funnel", err)
 		return
 	}
+	if !rep.Enabled {
+		rep.Enabled, err = s.scoped(r).HasAcquisition(r.Context())
+		if err != nil {
+			s.fail(w, "check acquisition", err)
+			return
+		}
+	}
 	rep.Notes = funnel.Notes(rep, cfg.Notes, today)
 	writeJSON(w, http.StatusOK, rep)
 }

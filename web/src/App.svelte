@@ -8,7 +8,6 @@
   import DevPanel from './lib/DevPanel.svelte'
   import Feed from './lib/Feed.svelte'
   import Header from './lib/Header.svelte'
-  import HearthPage from './lib/HearthPage.svelte'
   import QuestsPage from './lib/QuestsPage.svelte'
   import ReviewsPage from './lib/ReviewsPage.svelte'
   import RoadPage from './lib/RoadPage.svelte'
@@ -77,7 +76,13 @@
 {:else if router.tab === 'radar'}
   <RadarPage />
 {:else if router.tab === 'hearth'}
-  <HearthPage />
+  {#await import('./lib/HearthPage.svelte')}
+    <p role="status">{m.hearth_loading()}</p>
+  {:then page}
+    <page.default />
+  {:catch}
+    <p role="alert">{m.hearth_load_failed()} <button onclick={() => location.reload()}>{m.fb_retry()}</button></p>
+  {/await}
 {:else if router.tab === 'reviews'}
   <ReviewsPage />
 {:else if router.tab === 'vault'}

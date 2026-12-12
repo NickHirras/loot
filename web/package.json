@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "npm run messages && svelte-check --tsconfig ./tsconfig.json",
+    "check": "npm run messages && svelte-check --tsconfig ./tsconfig.json && node --test tests/*.test.mjs",
     "messages": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy globalVariable baseLocale"
   },
   "devDependencies": {

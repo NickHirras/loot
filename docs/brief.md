@@ -2,6 +2,8 @@
 
 Overview starts with what changed and suggests up to three things to check. Open an action for the evidence and the next step. The brief works entirely from local data, with no model or outside network request. The dashboard, agent tools and optional Ask Loot feature use the same numbers.
 
+Open **Can I trust these numbers?** for checks on missing ledger days, sync failures, reporting delays, ad tracking, absent payment attribution and unsupported comparisons. A check points to a way to investigate. It does not establish that a feed is broken. The portfolio checks configured connection errors and a filtered view checks the selected product’s evidence. The API returns these findings in `diagnostics`.
+
 ## Reading the dates
 
 `GET /api/brief` compares two adjacent 28-day periods. Both contain four of every weekday. Today is excluded because it is still changing. Dates are inclusive UTC business days.
@@ -57,6 +59,10 @@ For daily activation or cohort retention, configure your app or analytics backen
 
 ## Plan and the business timeline
 
+The revenue outlook uses the last eight complete weekly totals. It needs eight weeks of coverage for every observed product and source pair, at least four positive weeks, positive mean revenue and measurable variation. Otherwise Loot explains why it withholds the range. The scenario calculator is separate and uses the last four weeks.
+
+For a horizon of `w = days / 7` weeks, the model projects `mean × w` with an approximate 80% prediction interval of `±1.415 × sample standard deviation × sqrt(w + w²/8)`. This Student t model accounts for uncertain average revenue and week-to-week variation. It assumes roughly normal, independent, stable weeks. It extrapolates fractional weeks and does not model seasonality, trends or product launches. The interval is conditional on those assumptions. It is not calibrated against a long history. The prior four weeks versus the latest four give a separate check on the constant-pace assumption.
+
 Open **Plan** to adjust the daily revenue assumption over 30, 90 or 365 days. The slider changes the baseline once. A 10% increase projects 110% of the recent daily amount every day, without compounding. A separate subscription scenario takes net additions every 30 days. Neither scenario changes stored data.
 
 For a sparse ledger, Overview shows the recorded totals with counts of days that had entries. A day with at least one entry can still be missing another store’s report. You can explicitly count missing entries as zero for a scenario in Plan. This applies to that view only. It never changes the automatic pace, recommendations, goal progress or data sent to a model. No scenario is offered without any ledger activity in the current period.
@@ -67,6 +73,6 @@ Choose **Add entry** for an optional 30-day revenue goal, experiment, business c
 
 - **Goal progress** compares current 30-day pace with the target. The date records your deadline. Loot does not assume revenue will grow to meet it.
 - **After recorded costs** subtracts tracked ad spend and expenses dated inside the displayed period. Existing expenses and expenses from integrations remain available. Avoid importing costs already covered by the marketing report. Unreported costs and taxes can still affect profit.
-- **Plan a test** opens a prefilled experiment. Edit the hypothesis and save it. For experiments and releases in the last 90 days, Loot compares the seven complete days before and after the change, skipping the day itself. Each contributing product and source needs rows on all 14 days. This comparison can highlight a change but cannot tell you what caused it. Planning an experiment is optional. Its comparison updates without entering results.
+- **Plan a test** opens a prefilled experiment. Edit the hypothesis and choose revenue, units or refunds. A product-specific experiment can also measure average daily active users through the usage feed. A decrease in refunds counts as improvement. For experiments and releases in the last 90 days, Loot compares the seven complete days before and after the change, skipping the day itself. Each contributing product and source needs rows on all 14 days. Reviews show the first eligible UTC date while waiting, complete day counts when reports are missing, and other releases or experiments in the comparison window. A completed comparison is directional and does not establish statistical significance. Open experiments with results surface in Overview. This comparison can highlight a change but cannot tell you what caused it. Planning an experiment is optional. Its comparison updates without entering results.
 
 The timeline is available through the [API](api.md). Anyone with read access to Loot can read your business notes. Omit secrets and customer details.

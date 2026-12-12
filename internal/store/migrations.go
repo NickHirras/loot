@@ -352,4 +352,16 @@ ALTER TABLE usage_days ADD COLUMN mrr REAL CHECK (mrr IS NULL OR mrr >= 0);
 ALTER TABLE usage_days ADD COLUMN currency TEXT NOT NULL DEFAULT '';
 `,
 	},
+	{
+		Name: "0012_usage_engagement",
+		SQL:  `ALTER TABLE usage_days ADD COLUMN engagement TEXT NOT NULL DEFAULT '{}';`,
+	},
+	{
+		Name: "0013_acquisition",
+		SQL:  acquisitionMigration,
+	},
+	{
+		Name: "0014_experiment_metric",
+		SQL:  `ALTER TABLE plan_items ADD COLUMN metric TEXT NOT NULL DEFAULT '';`,
+	},
 }

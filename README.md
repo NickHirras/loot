@@ -21,26 +21,26 @@ Loot runs as a single Go binary with an embedded Svelte dashboard and a local SQ
 
 ## Try the demo
 
-Run the container on your own machine.
+The screenshots show the current `main` branch. To try the latest changes before the next numbered release, run the development image on your own machine.
 
 ```bash
-docker run --rm -p 127.0.0.1:8080:8080 -e LOOT_DEMO=1 ghcr.io/nickhirras/loot:latest
+docker run --rm -p 127.0.0.1:8080:8080 -e LOOT_DEMO=1 ghcr.io/nickhirras/loot:edge
 ```
 
 Alternatively, download a [release binary](https://github.com/NickHirras/loot/releases/latest) and run `loot serve --demo --listen 127.0.0.1:8080`. Open [localhost:8080](http://localhost:8080).
 
 The demo generates four months of activity for three fictional apps and a creator. All screenshots here use that data. The demo uses a separate `demo.db`, registers no live sources and disables external model calls and store lookups.
 
-1. In **Overview**, expand a recommendation. Follow its evidence or choose **Plan a test**.
-2. In **Apps**, compare Lumen Notes with Orbit Weather. Open a store breakdown or filter the whole dashboard to one product.
-3. In **Marketing**, compare cost per result across tracked ads. In **Audience**, find the account gaining the most followers.
+1. In **Overview**, open **Can I trust these numbers?** to check reporting coverage. Expand a recommendation. Follow its evidence or choose **Plan a test**.
+2. In **Apps**, compare Lumen Notes with Orbit Weather. Choose **Usage and retention** to see how many people reached a milestone, used a feature and returned.
+3. In **Marketing**, compare the cost of a first-time payer with the cost of an ad platform result. In **Audience**, find the account gaining the most followers.
 4. In **Radar**, compare the public ratings of Sunbeam Journal and Lumen Notes.
 5. In **Plan**, change the projection to 90 days. Move the slider, then check the results of a past experiment.
 6. In **Ask Loot**, choose a question and preview the evidence you could give an agent.
 
 ## Read the brief
 
-Loot compares two four-week periods, each with the same mix of weekdays. It excludes today and allows for reporting delays. **Reporting notes** explains gaps and date changes. Missing data stays unknown. With enough history, the outlook extends the latest daily pace over your selected horizon. If sales are occasional, **Plan** lets you test what the pace would be if blank days meant zero sales.
+Loot compares two four-week periods, each with the same mix of weekdays. It excludes today and allows for reporting delays. **Reporting notes** explains gaps and date changes. Missing data stays unknown. The pace calculator extends the last four weeks of receipts. With eight complete weeks and enough variation, **Plan** also shows a likely range for 30, 90 or 365 days. The range assumes the pattern continues. If sales are occasional, **Plan** lets you test what the pace would be if blank days meant zero sales.
 
 <table>
 <tr>
@@ -53,15 +53,26 @@ Loot compares two four-week periods, each with the same mix of weekdays. It excl
 </tr>
 </table>
 
-**Money** opens the Vault with store and creator revenue, refunds and breakdowns in your display currency. RevenueCat estimates stay separate. Apps shows activity from connected stores, GA4 and RevenueCat. RevenueCat overview polling can supply monthly recurring revenue. For daily activation and seven-day retention, connect your analytics backend to the [usage API](docs/brief.md#sending-aggregate-product-usage-and-mrr). Downloads alone cannot tell you how many people still use an app.
+### Connect the evidence
 
-Read [how the brief works](docs/brief.md) for the thresholds, time windows, scenarios and experiment comparisons. The [acquisition guide](docs/funnel.md) explains which results can be attributed to ads.
+| Question | What Loot can show | What to connect |
+| --- | --- | --- |
+| Do new users stick around? | Matched activity changes, activation, day-seven retention, feature use and inactivity | [Product analytics](docs/product-health.md) from existing sources, optional GA4 feature events and daily app aggregates |
+| How much recurring revenue might I lose? | MRR, ARR, observed trial outcomes, paid subscription churn and upcoming renewals at risk | [Subscription health](docs/subscription-health.md) from RevenueCat overview and lifecycle events |
+| Which ads and posts brought paying customers? | First payments and cost per payer when spend and outcomes match | [First-payment exports](docs/acquisition.md) from a backend that can link a payment to its source |
+| Did a change help? | Before and after results for revenue, units, refunds or daily active users, with warnings for missing days and overlapping changes | [Plan](docs/brief.md#plan-and-the-business-timeline) uses reported data and can import GitHub releases |
+
+[![Money shows monthly recurring revenue and upcoming renewals at risk on synthetic data](docs/screenshots/vault.png)](docs/screenshots/vault.png)
+
+Connect each feed once. Loot never treats a store button tap as a purchase, infers retention from download totals or assumes that a missing report means zero. See [how the brief works](docs/brief.md) and [how the marketing funnel works](docs/funnel.md).
 
 ## Watch competitors with Radar
 
 [![Radar compares weekly gains in public ratings and marks a new release](docs/screenshots/radar.png)](docs/screenshots/radar.png)
 
-Choose **Radar → Add to Radar** and paste an Apple App Store or Google Play link. Loot detects the store and checks the listing daily. Add your own listing in the same store and country for a direct comparison. If the country is wrong, choose **Edit**, change the two-letter code and confirm before saving. Changing the storefront starts a fresh history.
+Choose **Radar → Add to Radar** and paste an Apple App Store or Google Play link. Loot detects the store and checks the listing daily. Add your own listing in the same store and country for a direct comparison. Radar flags country mismatches as soon as you paste a link and on existing watches. Review the proposed change or keep both countries. Changing a storefront requires confirmation and starts a fresh history.
+
+Watches start in alphabetical order. Search by name, product or country. Filter to unassigned watches, storefront mismatches or lookup failures. Use **By product** to put your own listing first in each group, or sort by weekly gains or total ratings. **Details** opens the trend and its evidence.
 
 Loot tracks public rating counts, stars and download price where available. Apple listings also include version changes. Once it has observations on three weekly boundaries it can flag acceleration. A jump in ratings tells you where to look. Competitor sales, installs and profit remain unknown.
 

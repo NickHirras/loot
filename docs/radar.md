@@ -8,6 +8,12 @@ For Google Play, paste a public app details URL such as [VLC for Android](https:
 
 A lookup runs when adding a listing and once per UTC date while Loot serves. Missed snapshots stay missing. If a store is unavailable, the watch shows an error and keeps the last successful reading. It retries on the next hourly pass. Demo mode blocks live lookups and uses fictional listings in the separate demo database.
 
+## Find and fix a watch
+
+Radar starts in A–Z order across the selected products. Search also matches the country and listing URL. **No product** finds unassigned watches. **By product** groups your own listings above competitors. Sort by weekly rating gains or total ratings to see the biggest changes or largest listings. Unknown counts sort last. Filters never remove the underlying comparison data.
+
+A **Storefront mismatch** appears immediately when a competitor uses a different country from every listing of yours for the same product and store. Inspirations, unassigned watches and other stores are excluded. Expand **Review competitors** to correct one outlier. When you have a single listing with no matches and one competitor country leads, Radar also offers to change your country or track both. A tie produces no preferred country. Review the proposed code and save to apply it. A matching country still needs a full week of readings before a comparison can appear.
+
 ## Reading a watch
 
 - The line shows observed totals spaced by calendar date. Hover a point for its value or expand **Observations** for exact dates, missing fields and notes.

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ProductHealth from './ProductHealth.svelte'
   import { onMount } from 'svelte'
   import { m } from '../paraglide/messages'
   import { getJSON } from './api'
@@ -23,6 +24,7 @@
   let hidden = $state<string[]>([])
   let expanded = $state(0)
   let stopped = false
+  const ready = $derived(plan?.items.filter((i) => i.kind === 'experiment' && !i.done && plan?.checks[i.id]) ?? [])
   const total = $derived(brief?.total)
   const watch = $derived(radar.find((t) => t.signal === 'accelerating' && t.role !== 'own' && !t.error))
   const money = (v: number) => currencyCompact(v, brief?.display_currency ?? 'USD')
@@ -83,7 +85,10 @@
     {#if page === 'plan'}
       <PlanPage {plan} {brief} {refresh} />
     {:else if page === 'apps'}
-      <Portfolio {brief} />
+      <div class:focused-app={scope.active}>
+        <section class="portfolio"><Portfolio {brief} /></section>
+        <ProductHealth />
+      </div>
     {:else}
       <section class="hero">
         <div>
@@ -148,6 +153,28 @@
         <p>{m.fb_method()}</p>
         {#each brief.warnings as warning}<p>{warning}</p>{/each}
       </details>
+      <details class="quality">
+        <summary>
+          <b>{m.quality_title()}</b>
+          {#if brief.diagnostics.length}<span>{m.quality_open({ count: brief.diagnostics.length })}</span>{/if}
+        </summary>
+        {#each brief.diagnostics as check}
+          <div class="finding">
+            <strong>{check.app ? check.app + ' · ' : ''}{check.title}</strong>
+            <p>{check.evidence} {check.action}</p>
+            {#if check.tab}<a href={withApp('#/' + check.tab, check.app)}>{tabLabel(check.tab)} →</a>{/if}
+          </div>
+        {:else}
+          <p>{m.quality_ok()}</p>
+        {/each}
+      </details>
+      {#if ready.length}
+        <div class="sheet">
+          <h3>{m.decision_recent()} · {ready.length}</h3>
+          <p>{ready[0].title}</p>
+          <a href={scope.link('#/plan')}>{m.decision_link()} →</a>
+        </div>
+      {/if}
       <div class="columns">
         <section class="sheet">
           <div class="split">
@@ -218,6 +245,10 @@
               <span class="kicker">{m.fb_pace()} ↗</span>
               <strong>{money(total.pace_30)}</strong>
               <small>{m.fb_assumption()}</small>
+              {#if total.forecast?.[0]}
+                {@const range = total.forecast[0]}
+                <small>{m.forecast_link()} · {money(range.low)} – {money(range.high)}</small>
+              {/if}
             </a>
           {:else if total.recorded_days > 0}
             <a class="signal" href={scope.link('#/plan')}>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Acquisition from './Acquisition.svelte'
   import { untrack } from 'svelte'
   import { road } from './road.svelte'
   import { currentLocale } from './locale'
@@ -39,12 +40,9 @@
     return decimalFormat.format(value)
   }
 
-  /** Today as the server's day keys spell it, in this browser's time zone. */
+  // The server reports funnel days in UTC, including the open day.
   function isoDay(date: Date): string {
-    const y = date.getFullYear()
-    const mo = String(date.getMonth() + 1).padStart(2, '0')
-    const d = String(date.getDate()).padStart(2, '0')
-    return `${y}-${mo}-${d}`
+    return date.toISOString().slice(0, 10)
   }
 
   /**
@@ -96,7 +94,7 @@
   const latestLabel = $derived.by(() => {
     if (!latest) return ''
     const yesterday = new Date()
-    yesterday.setDate(yesterday.getDate() - 1)
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1)
     const day = dayLabel(latest.day)
     return latest.day === isoDay(yesterday) ? m.road_day_yesterday({ day }) : day
   })
@@ -598,6 +596,8 @@
         <p class="lead-text">{m.road_day_none()}</p>
       {/if}
     </div>
+
+    <Acquisition />
 
     {#if ads.length}
       <section class="card decisions">

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { audienceBasisLabel, sourceName } from './labels'
+  import { sourceName } from './labels'
   import { m } from '../paraglide/messages'
   import type { Brief } from './brief'
   import { currencyCompact, delta, integer } from './types'
@@ -54,42 +54,6 @@
             {m.fb_rating()}<b>{a.rating.toFixed(1)} ★</b><small>{integer(a.ratings)} {m.fb_ratings()}</small>
           </div>{/if}
       </div>
-      {#if a.activity?.length}
-        <div class="usage">
-          <div class="kicker">{m.fb_activity()}</div>
-          {#each a.activity as reading}
-            <div class="stat">
-              <span>
-                {sourceName(reading.source)}
-                <small>
-                  {reading.basis === 'active_users'
-                    ? reading.window_days ? m.fb_window({ days: reading.window_days }) : m.fb_daily()
-                    : audienceBasisLabel(reading.basis)} · {reading.as_of}
-                </small>
-              </span>
-              <b>{integer(reading.count)}</b>
-            </div>
-          {/each}
-          {#if a.activity.length > 1}<small>{m.fb_overlap()}</small>{/if}
-        </div>
-      {/if}
-      {#if a.usage}
-        {@const u = a.usage}
-        <div class="usage">
-          <div class="kicker">{m.fb_usage()} · {u.days}/28 {m.fb_days()}</div>
-          <p>{m.fb_engaged({ active: integer(u.active), date: u.as_of, activated: integer(u.activated) })}</p>
-          {#if u.previous_retention != null}<small>
-              {m.fb_prior_return({ rate: u.previous_retention.toFixed(1) })}
-            </small>{/if}
-          {#if u.retention != null}<p>
-              {m.fb_returned({
-                rate: u.retention.toFixed(1),
-                n: integer(u.retained),
-                total: integer(u.cohort),
-              })}
-            </p>{/if}
-        </div>
-      {/if}
       <details class="method">
         <summary>{m.fb_breakdown()}</summary>
         {#each a.sources as s}
@@ -119,6 +83,13 @@
         </div>
       </details>
       <div class="links">
+        {#if !scope.active && (a.activity?.length || a.usage)}
+          <button class="plain" onclick={() => {
+            const el = document.getElementById('activity-' + a.app) ?? document.querySelector<HTMLElement>('.engagement')
+            el?.focus({ preventScroll: true })
+            el?.scrollIntoView({ block: 'start' })
+          }}>{m.ph_link()} ↓</button>
+        {/if}
         <a href={withApp('#/', a.app)}>{m.fb_brief()} →</a><a href={withApp('#/plan', a.app)}>
           {m.fb_scenario()} →
         </a>

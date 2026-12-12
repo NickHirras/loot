@@ -9,6 +9,7 @@ export interface Brief {
   headline: string
   summary: string
   alerts: Alert[]
+  diagnostics: (Omit<Alert, 'tab'> & { tab: Alert['tab'] | '' })[]
   warnings: string[]
   total: Business
   apps: Business[]
@@ -33,6 +34,7 @@ export interface Business {
   sources: { source: string; revenue: number; previous_revenue: number }[]
   comparable: boolean
   pace_30: number | null
+  forecast?: { days: number; low: number; expected: number; high: number }[]
   active: number | null
   previous_active: number | null
   active_as_of: string | null

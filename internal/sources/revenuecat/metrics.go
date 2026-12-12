@@ -175,7 +175,18 @@ func (s *Source) pollOverview(ctx context.Context, rawState []byte) ([]core.Even
 			"covers_android": true,
 		}
 		for _, metric := range ov.Metrics {
-			if metric.ID == "mrr" && metric.Value != nil && *metric.Value >= 0 && len(ov.Currency) == 3 {
+			if metric.Value == nil || *metric.Value < 0 || *metric.Value > 1e12 {
+				continue
+			}
+			switch metric.ID {
+			case "active_subscriptions", "active_trials":
+				if math.Trunc(*metric.Value) == *metric.Value {
+					snapshot[metric.ID] = *metric.Value
+				}
+			case "mrr":
+				if len(ov.Currency) != 3 {
+					continue
+				}
 				snapshot["mrr"] = *metric.Value
 				snapshot["mrr_currency"] = strings.ToUpper(ov.Currency)
 			}

@@ -14,6 +14,7 @@ import (
 // Brief is the same aggregate-only evidence for the UI and optional model.
 // Dates are inclusive UTC days. The current (open) day is never compared.
 type Brief struct {
+	Diagnostics     []BriefAlert `json:"diagnostics"`
 	App             string       `json:"app"`
 	DisplayCurrency string       `json:"display_currency"`
 	From            string       `json:"from"`
@@ -31,6 +32,7 @@ type Brief struct {
 }
 
 type Business struct {
+	Forecast             []RevenueForecast       `json:"forecast,omitempty"`
 	Activity             []store.ActivityReading `json:"activity,omitempty"`
 	MRRSource            string                  `json:"mrr_source,omitempty"`
 	App                  string                  `json:"app"`
@@ -90,6 +92,7 @@ type BriefAccount struct {
 }
 
 type BriefAds struct {
+	Untracked       int      `json:"untracked_ads"`
 	Spend           *float64 `json:"spend"`
 	Conversions     *int     `json:"conversions"`
 	ConversionLabel string   `json:"conversion_label"`
@@ -119,7 +122,7 @@ const briefDays = 28
 func (s *Server) buildBrief(ctx context.Context, app string) (Brief, error) {
 	now := time.Now().UTC()
 	yesterday := now.AddDate(0, 0, -1)
-	b := Brief{App: app, DisplayCurrency: s.displayCurrency(), Alerts: []BriefAlert{}, Warnings: []string{}, Apps: []Business{}}
+	b := Brief{Diagnostics: []BriefAlert{}, App: app, DisplayCurrency: s.displayCurrency(), Alerts: []BriefAlert{}, Warnings: []string{}, Apps: []Business{}}
 	st := s.Store.Scoped(app)
 	// Some ledgers normally trail others by a day or two. Align all periods
 	// to the slowest recent feed without letting an abandoned feed freeze time.
@@ -160,6 +163,7 @@ func (s *Server) buildBrief(ctx context.Context, app string) (Brief, error) {
 	if err := s.briefHealth(ctx, &b); err != nil {
 		return b, err
 	}
+	b.checkCoverage()
 	b.explain()
 	return b, nil
 }
@@ -404,6 +408,7 @@ func (a *Business) finish() {
 		s.PreviousRevenue = cents(s.PreviousRevenue)
 	}
 	sort.Slice(a.Sources, func(i, j int) bool { return a.Sources[i].Source < a.Sources[j].Source })
+	a.Forecast = forecastRevenue(*a)
 	if a.ReportedDays == briefDays {
 		pace := cents(a.Revenue * 30 / briefDays)
 		a.Pace30 = &pace

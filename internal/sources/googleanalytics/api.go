@@ -45,8 +45,12 @@ type metric struct {
 	Name string `json:"name"`
 }
 
+type expressionList struct {
+	Expressions []*filterExpression `json:"expressions"`
+}
 type filterExpression struct {
-	Filter *fieldFilter `json:"filter,omitempty"`
+	AndGroup *expressionList `json:"andGroup,omitempty"`
+	Filter   *fieldFilter    `json:"filter,omitempty"`
 }
 
 type fieldFilter struct {

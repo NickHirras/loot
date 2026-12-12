@@ -95,3 +95,26 @@ func TestAutomaticReleaseTimeline(t *testing.T) {
 		t.Fatal(check)
 	}
 }
+
+func TestExperimentMetricAPI(t *testing.T) {
+	h := newHarness(t, false)
+	day := briefDay(2)
+	for _, extra := range []string{`"metric":"unsupported"`, `"metric":"active"`} {
+		r, _ := h.post(t, "/api/plan", fmt.Sprintf(`{"day":"%s","title":"Test","kind":"experiment",%s}`, day, extra))
+		if r.StatusCode != 400 {
+			t.Fatal(r.StatusCode)
+		}
+	}
+	r, created := h.post(t, "/api/plan", fmt.Sprintf(`{"day":"%s","title":"Test","app":"Alpha","kind":"experiment","metric":"active"}`, day))
+	if r.StatusCode != 200 {
+		t.Fatal(created)
+	}
+	_, plan := h.get(t, "/api/plan?app=Alpha")
+	if plan["items"].([]any)[0].(map[string]any)["metric"] != "active" {
+		t.Fatal(plan)
+	}
+	review := plan["reviews"].(map[string]any)[fmt.Sprint(created["id"])].(map[string]any)
+	if review["status"] != "pending" || len(plan["checks"].(map[string]any)) != 0 {
+		t.Fatal(review)
+	}
+}

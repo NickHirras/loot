@@ -36,6 +36,8 @@
   const code = $derived(brief.display_currency)
   const money = (v: number) => currencyCompact(v, code)
   const base = $derived(brief.total)
+  const forecast = $derived(base.forecast?.find((v) => v.days === days))
+  const metrics = { revenue: m.fb_revenue, units: m.fb_units, refunds: m.fb_refunds, active: m.decision_active }
   const target = $derived(projection(base, days, shift, assumeZero))
   const expenses = $derived(
     plan.items.filter((i) => i.kind === 'expense' && i.day >= brief.from && i.day <= brief.to),
@@ -68,14 +70,34 @@
 </script>
 
 <h2>{m.fb_outlook()}</h2>
+<section class="sheet outlook">
+  <div class="split">
+    <h3>{m.forecast_title()}</h3>
+    <select aria-label={m.fb_horizon()} bind:value={days}>
+      {#each [30, 90, 365] as d}<option value={d}>{d} {m.fb_days()}</option>{/each}
+    </select>
+  </div>
+  {#if forecast}
+    <div class="estimates">
+      {#each [[m.forecast_low(), money(forecast.low)], [m.forecast_mid(), money(forecast.expected)], [m.forecast_high(), money(forecast.high)]] as pair}
+        <div><small>{pair[0]}</small><b>{pair[1]}</b></div>
+      {/each}
+    </div>
+    <small>{m.forecast_caption({ days })}</small>
+    {#if days === 365}<p>{m.forecast_too_long()}</p>{/if}
+    <details class="method">
+      <summary>{m.forecast_basis()}</summary>
+      <p>{m.forecast_method()}</p>
+      <p>{m.forecast_backtest({ prior: money(base.previous_revenue), actual: money(base.revenue) })}</p>
+    </details>
+  {:else}
+    <p>{base.comparable ? m.forecast_sparse() : m.forecast_missing({ n: base.reported_days })}</p>
+  {/if}
+</section>
 <div class="columns planning">
   <section class="sheet">
-    <div class="split">
-      <h3>{m.fb_scenario()}</h3>
-      <select aria-label={m.fb_horizon()} bind:value={days}>
-        {#each [30, 90, 365] as d}<option value={d}>{d} {m.fb_days()}</option>{/each}
-      </select>
-    </div>
+    <h3>{m.fb_scenario()} · {days} {m.fb_days()}</h3>
+    <small>{m.forecast_pace()}</small>
     {#if base.pace_30 == null && base.recorded_days > 0}
       <div class="usage">
         <p>{m.fb_gaps({ n: base.recorded_days })}</p>
@@ -143,7 +165,7 @@
     <form
       onsubmit={(e) => {
         e.preventDefault()
-        void save(entry)
+        void save(entry.kind === 'experiment' ? entry : { ...entry, metric: undefined })
       }}
     >
       <label>
@@ -156,6 +178,17 @@
         {entry.kind === 'goal' ? m.fb_due() : m.fb_day()}<input type="date" required bind:value={entry.day} />
       </label>
       <label class="full">{m.fb_title()}<input required maxlength="150" bind:value={entry.title} /></label>
+      {#if entry.kind === 'experiment'}
+        <label class="full">
+          {m.decision_metric()}
+          <select value={entry.metric || 'revenue'} onchange={(e) => { entry.metric = e.currentTarget.value as keyof typeof metrics }}>
+            {#each Object.entries(metrics) as [key, label]}
+              {#if entry.app || key !== 'active'}<option value={key}>{label()}</option>{/if}
+            {/each}
+          </select>
+          {#if entry.metric === 'active'}<small>{m.decision_active_hint()}</small>{/if}
+        </label>
+      {/if}
       {#if entry.kind === 'goal' || entry.kind === 'expense'}
         <label class="full">
           {entry.kind === 'goal' ? m.fb_target() : m.fb_expense()} ({code})<input
@@ -217,9 +250,28 @@
           <progress value={Math.max(0, business.pace_30)} max={item.amount}></progress>
         {/if}
         {#if item.note}<p>{item.note}</p>{/if}
-        {#if plan.checks[item.id]}
+        {#if plan.reviews[item.id]}
+          {@const review = plan.reviews[item.id]}
           {@const check = plan.checks[item.id]}
-          <p class="check">{m.fb_before({ before: money(check.before), after: money(check.after) })}</p>
+          <div class="decision">
+            <small>{metrics[item.metric || 'revenue']()}</small>
+            {#if check}
+              {@const fmt = check.metric === 'revenue' ? money : (v: number) => v.toLocaleString()}
+              <b class:down={review.status === 'declined'} class:up={review.status === 'improved'}>
+                {review.status === 'improved' ? m.decision_better() : review.status === 'declined' ? m.decision_worse() : m.decision_flat()}
+                · {fmt(check.before)} → {fmt(check.after)}
+              </b>
+              <small>{m.decision_scope()}</small>
+              {#if review.overlap}<p>{m.decision_overlap()}</p>
+              {:else if !item.done}
+                <p>{review.status === 'improved' ? m.decision_keep() : review.status === 'declined' ? m.decision_rethink() : m.decision_neutral()}</p>
+              {/if}
+            {:else if review.status === 'pending'}
+              <small>{m.decision_pending({ date: dayLabel(review.available, true) })}</small>
+            {:else}
+              <small>{m.decision_incomplete({ count: review.covered })} {m.decision_wait()}</small>
+            {/if}
+          </div>
         {/if}
         {#if item.outcome}<p class="up">{m.fb_outcome()} · {item.outcome}</p>{/if}
       </div>

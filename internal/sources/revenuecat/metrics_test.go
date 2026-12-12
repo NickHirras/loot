@@ -33,6 +33,8 @@ func TestOverviewPollEmitsActiveUsersAudience(t *testing.T) {
 			"object": "list", "currency":"USD",
 			"metrics": [
 				{"object": "metric", "id": "mrr", "value": 42.5},
+				{"object": "metric", "id": "active_subscriptions", "value": 13},
+				{"object": "metric", "id": "active_trials", "value": 0},
 				{"object": "metric", "id": "active_users", "value": 87}
 			]
 		}`))
@@ -77,6 +79,9 @@ func TestOverviewPollEmitsActiveUsersAudience(t *testing.T) {
 	}
 	if payload["mrr"] != 42.5 || payload["mrr_currency"] != "USD" {
 		t.Fatalf("missing recurring revenue snapshot: %v", payload)
+	}
+	if payload["active_subscriptions"] != float64(13) || payload["active_trials"] != float64(0) {
+		t.Fatalf("missing subscription counts: %v", payload)
 	}
 	if payload["covers_android"] != true {
 		t.Errorf("covers_android = %v, want true", payload["covers_android"])

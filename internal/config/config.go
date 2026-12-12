@@ -199,6 +199,8 @@ type GoogleAnalyticsProperty struct {
 	// Platforms optionally restricts which GA4 platforms count (e.g. ["iOS"]
 	// or ["iOS", "Android"]). Empty reads all platforms on the property.
 	Platforms []string `yaml:"platforms"`
+	// FeatureEvents optionally tracks daily active users by GA4 event name.
+	FeatureEvents []string `yaml:"feature_events"`
 }
 
 // MetaAds configures the Meta (Facebook and Instagram) ads source: per-ad

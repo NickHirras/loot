@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SubscriptionHealth from './SubscriptionHealth.svelte'
   import { untrack } from 'svelte'
   import Breakdown from './Breakdown.svelte'
   import RevenueChart from './RevenueChart.svelte'
@@ -137,6 +138,8 @@
         note={m.vault_sighted_note({ count: integer(summary.realtime?.revenuecat_purchases_today ?? 0) })}
       />
     </div>
+
+    <SubscriptionHealth />
 
     {#if isEmpty}
       <div class="empty">

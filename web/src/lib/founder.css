@@ -472,3 +472,63 @@
   margin-top: 12px;
   color: var(--violet);
 }
+
+.founder .quality {
+  margin: 14px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 15px 18px;
+  background: var(--panel);
+  font-size: 0.9rem;
+}
+.founder .quality summary { cursor: pointer; }
+.founder .quality summary span { color: var(--caution); margin-inline-start: 0.8rem; }
+.founder .finding, .founder .decision {
+  border-top: 1px solid var(--border);
+  margin-top: 12px;
+  padding-top: 12px;
+  line-height: 1.55;
+}
+.founder .finding p, .founder .decision p { margin: 3px 0; }
+.founder .outlook { margin-top: 1.2rem; }
+.founder .outlook select { width: auto; }
+.founder .estimates {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 0.5rem;
+  margin: 1.25rem 0;
+}
+.founder .estimates > div {
+  padding: 1rem;
+  background: var(--panel-2);
+  border-radius: var(--radius-sm);
+  font-size: clamp(1rem, 2.4vw, 1.8rem);
+}
+.founder .estimates > div:nth-child(2) {
+  background: color-mix(in oklab, var(--epic) 10%, var(--panel));
+  color: var(--violet);
+}
+@media (max-width: 580px) {
+  .founder .quality summary span { display: block; margin: 4px 0 0; }
+  .founder .estimates { grid-template-columns: 1fr; }
+  .founder .estimates > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+}
+
+.founder .sheet + .columns { margin-top: 1rem; }
+
+@media (min-width: 900px) {
+  .founder .focused-app {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 24px;
+  }
+  .founder .focused-app > section {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 4;
+    margin-top: 0;
+    align-items: start;
+  }
+  .founder .focused-app .products { grid-template-columns: 1fr; }
+  .founder .focused-app h2 { font-size: clamp(28px, 2.7vw, 36px); }
+}

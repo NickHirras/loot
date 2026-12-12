@@ -141,7 +141,7 @@ func (s *Server) aiPrompt(ctx context.Context, app string, req aiRequest) (strin
 			}
 		}
 		if len(checks) > 0 {
-			evidence["Seven day revenue before and after, by plan ID (association only)"] = checks
+			evidence["Seven day measures before and after, by plan ID (association only, active is mean daily users)"] = checks
 		}
 	}
 	if req.Radar || req.PeerReviews {

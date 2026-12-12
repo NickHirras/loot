@@ -3,11 +3,13 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 )
 
 // PlanItem captures decisions alongside results, outside the immutable ledger.
 // Amounts keep the currency they were entered in if display_currency changes.
 type PlanItem struct {
+	Metric   string  `json:"metric,omitempty"`
 	ID       int64   `json:"id"`
 	App      string  `json:"app"`
 	Kind     string  `json:"kind"`
@@ -32,10 +34,10 @@ func (s *Store) PlanItems(ctx context.Context, app, since, through string) ([]Pl
       AND json_extract(payload,'$.tag')<>''
     ORDER BY day DESC,rowid DESC LIMIT 50
  )
- SELECT id,app,kind,day,title,note,outcome,amount,currency,done FROM plan_items
+ SELECT id,app,kind,day,title,note,outcome,amount,currency,done,metric FROM plan_items
  WHERE ?='' OR app=? OR (app='' AND kind='context')
  UNION ALL
- SELECT id,app,'release',day,tag,'','',0,'',1 FROM releases
+ SELECT id,app,'release',day,tag,'','',0,'',1,'revenue' FROM releases
  ORDER BY day DESC,id DESC`, since, through, app, app, app, app)
 	if err != nil {
 		return nil, err
@@ -44,7 +46,7 @@ func (s *Store) PlanItems(ctx context.Context, app, since, through string) ([]Pl
 	items := []PlanItem{}
 	for rows.Next() {
 		var i PlanItem
-		if err := rows.Scan(&i.ID, &i.App, &i.Kind, &i.Day, &i.Title, &i.Note, &i.Outcome, &i.Amount, &i.Currency, &i.Done); err != nil {
+		if err := rows.Scan(&i.ID, &i.App, &i.Kind, &i.Day, &i.Title, &i.Note, &i.Outcome, &i.Amount, &i.Currency, &i.Done, &i.Metric); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -54,13 +56,13 @@ func (s *Store) PlanItems(ctx context.Context, app, since, through string) ([]Pl
 
 func (s *Store) SavePlanItem(ctx context.Context, i PlanItem) (int64, error) {
 	if i.ID == 0 {
-		r, err := s.q.ExecContext(ctx, `INSERT INTO plan_items(app,kind,day,title,note,outcome,amount,currency,done) VALUES(?,?,?,?,?,?,?,?,?)`, i.App, i.Kind, i.Day, i.Title, i.Note, i.Outcome, i.Amount, i.Currency, i.Done)
+		r, err := s.q.ExecContext(ctx, `INSERT INTO plan_items(app,kind,day,title,note,outcome,amount,currency,done,metric) VALUES(?,?,?,?,?,?,?,?,?,?)`, i.App, i.Kind, i.Day, i.Title, i.Note, i.Outcome, i.Amount, i.Currency, i.Done, i.Metric)
 		if err != nil {
 			return 0, err
 		}
 		return r.LastInsertId()
 	}
-	r, err := s.q.ExecContext(ctx, `UPDATE plan_items SET day=?,title=?,note=?,outcome=?,amount=?,done=? WHERE id=? AND app=? AND kind=? AND (amount=0 OR currency=?)`, i.Day, i.Title, i.Note, i.Outcome, i.Amount, i.Done, i.ID, i.App, i.Kind, i.Currency)
+	r, err := s.q.ExecContext(ctx, `UPDATE plan_items SET day=?,title=?,note=?,outcome=?,amount=?,done=?,metric=? WHERE id=? AND app=? AND kind=? AND (amount=0 OR currency=?)`, i.Day, i.Title, i.Note, i.Outcome, i.Amount, i.Done, i.Metric, i.ID, i.App, i.Kind, i.Currency)
 	if err != nil {
 		return 0, err
 	}
@@ -87,17 +89,22 @@ type UsageDay struct {
 	Retained  int    `json:"retained"`
 	// MRR is the reported monthly recurring run rate on this day. Missing
 	// means no snapshot, not zero. Never infer it from cash receipts.
-	MRR      *float64 `json:"mrr"`
-	Currency string   `json:"currency,omitempty"`
+	MRR        *float64    `json:"mrr"`
+	Currency   string      `json:"currency,omitempty"`
+	Engagement *Engagement `json:"engagement,omitempty"`
 }
 
 func (s *Store) SaveUsage(ctx context.Context, u UsageDay) error {
-	_, err := s.q.ExecContext(ctx, `INSERT INTO usage_days(app,day,active,activated,cohort,retained,mrr,currency) VALUES(?,?,?,?,?,?,?,?)
- ON CONFLICT(app,day) DO UPDATE SET active=excluded.active,activated=excluded.activated,cohort=excluded.cohort,retained=excluded.retained,mrr=excluded.mrr,currency=excluded.currency`, u.App, u.Day, u.Active, u.Activated, u.Cohort, u.Retained, u.MRR, u.Currency)
+	payload, err := json.Marshal(u.Engagement)
+	if err != nil {
+		return err
+	}
+	_, err = s.q.ExecContext(ctx, `INSERT INTO usage_days(app,day,active,activated,cohort,retained,mrr,currency,engagement) VALUES(?,?,?,?,?,?,?,?,?)
+ ON CONFLICT(app,day) DO UPDATE SET active=excluded.active,activated=excluded.activated,cohort=excluded.cohort,retained=excluded.retained,mrr=excluded.mrr,currency=excluded.currency,engagement=excluded.engagement`, u.App, u.Day, u.Active, u.Activated, u.Cohort, u.Retained, u.MRR, u.Currency, string(payload))
 	return err
 }
 func (s *Store) Usage(ctx context.Context, app, from, to string) ([]UsageDay, error) {
-	rows, err := s.q.QueryContext(ctx, `SELECT app,day,active,activated,cohort,retained,mrr,currency FROM usage_days WHERE (?='' OR app=?) AND day BETWEEN ? AND ? ORDER BY day,app`, app, app, from, to)
+	rows, err := s.q.QueryContext(ctx, `SELECT app,day,active,activated,cohort,retained,mrr,currency,engagement FROM usage_days WHERE (?='' OR app=?) AND day BETWEEN ? AND ? ORDER BY day,app`, app, app, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -105,8 +112,14 @@ func (s *Store) Usage(ctx context.Context, app, from, to string) ([]UsageDay, er
 	days := []UsageDay{}
 	for rows.Next() {
 		var u UsageDay
-		if err := rows.Scan(&u.App, &u.Day, &u.Active, &u.Activated, &u.Cohort, &u.Retained, &u.MRR, &u.Currency); err != nil {
+		var engagement []byte
+		if err := rows.Scan(&u.App, &u.Day, &u.Active, &u.Activated, &u.Cohort, &u.Retained, &u.MRR, &u.Currency, &engagement); err != nil {
 			return nil, err
+		}
+		if string(engagement) != "{}" {
+			if err := json.Unmarshal(engagement, &u.Engagement); err != nil {
+				return nil, err
+			}
 		}
 		days = append(days, u)
 	}

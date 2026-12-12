@@ -77,6 +77,17 @@ func (s *Server) briefAds(ctx context.Context, st *store.Store, b *Brief) error 
 		b.Warnings = append(b.Warnings, "An exchange rate is missing. Ad spend and cost comparisons are unavailable.")
 		return nil
 	}
+	if b.Ads.Spend != nil && *b.Ads.Spend > 0 {
+		found, err := st.HasAdOutcomes(ctx, b.From, b.To)
+		if err != nil {
+			return err
+		}
+		if !found {
+			b.Diagnostics = append(b.Diagnostics, BriefAlert{"watch", b.App, "Ad spend has no first-payment reports",
+				"No ad cohorts have reported first-time payers for this period.",
+				"Connect first-payment reports in Marketing before judging the cost of a paying customer.", "road"})
+		}
+	}
 	if len(r.Ads) == 0 {
 		return nil
 	}
@@ -88,6 +99,7 @@ func (s *Server) briefAds(ctx context.Context, st *store.Store, b *Brief) error 
 			untracked++
 		}
 	}
+	b.Ads.Untracked = untracked
 	if tracked && untracked == 0 {
 		b.Ads.Conversions = r.Totals.Conversions
 	}
@@ -158,6 +170,7 @@ func (s *Server) briefHealth(ctx context.Context, b *Brief) error {
 	}
 	for _, src := range s.Sources {
 		if states[src.Name()].LastError != "" {
+			b.Diagnostics = append(b.Diagnostics, BriefAlert{"attention", "", "Check the " + core.SourceDisplayName(src.Name()) + " connection", "The last sync returned an error.", "Open Sources and verify the connection before relying on its numbers.", ""})
 			// Raw upstream errors may contain identifiers or credentials.
 			b.Warnings = append(b.Warnings, core.SourceDisplayName(src.Name())+" reported a sync error. Verify its connection before acting on changes.")
 		}

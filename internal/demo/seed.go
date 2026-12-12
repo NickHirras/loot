@@ -312,7 +312,13 @@ func (d *Demo) generateDay(ctx context.Context, pipe *pipeline.Pipeline, p dayPl
 			amount := float64(a.Subscribers)*3 + float64(9*p.index)
 			mrr = &amount
 		}
-		if err := pipe.Store.SaveUsage(ctx, store.UsageDay{App: a.Name, MRR: mrr, Currency: pipe.DisplayCurrency, Day: p.date, Active: 700 + n*180 + p.index*4, Activated: 55 + p.index%30, Cohort: 100, Retained: 18 + n*3 + p.index%10}); err != nil {
+		newUsers, previous, inactive := 110+n*8, 850+n*160, 120+n*30+p.index%20
+		if err := pipe.Store.SaveUsage(ctx, store.UsageDay{
+			App: a.Name, MRR: mrr, Currency: pipe.DisplayCurrency, Day: p.date,
+			Active: 700 + n*180 + p.index*4, Activated: 55 + p.index%30, Cohort: 100, Retained: 18 + n*3 + p.index%10,
+			Engagement: &store.Engagement{NewUsers: &newUsers, PreviousActive: &previous, Inactive: &inactive,
+				Features: map[string]int{"Saved a favorite": 250 + p.index*2, "Shared an item": 44 + n*10}},
+		}); err != nil {
 			return err
 		}
 	}
@@ -331,6 +337,23 @@ func (d *Demo) generateDay(ctx context.Context, pipe *pipeline.Pipeline, p dayPl
 		if err := d.ingest(ctx, pipe, core.Event{ID: core.NewIDAt(p.day), Source: "metaads", App: apps[1].Name, Kind: core.KindAdDay, OccurredAt: p.day, ObservedAt: p.day, Day: p.date, DedupeKey: "demo.ad." + ad.AdID + "." + p.date, Silent: true, Payload: body}); err != nil {
 			return err
 		}
+		// Demo billing outcomes are independent of the platform's tap count.
+		payers := 1 + p.index%3
+		if n == 1 {
+			payers = p.index % 2
+		}
+		if err := pipe.Store.SaveAcquisition(ctx, store.AcquisitionDay{
+			App: apps[1].Name, Day: p.date, Channel: "ad", Source: "metaads", AssetID: ad.AdID,
+			Payers: payers,
+		}); err != nil {
+			return err
+		}
+	}
+	if err := pipe.Store.SaveAcquisition(ctx, store.AcquisitionDay{
+		App: apps[1].Name, Day: p.date, Channel: "post", Source: "youtube", AssetID: "demo-trail",
+		Title: "Three ways to plan a weekend hike", Payers: p.index % 2,
+	}); err != nil {
+		return err
 	}
 	if err := d.socialDay(ctx, pipe, p); err != nil {
 		return err

@@ -1,7 +1,9 @@
 import type { Business } from './brief'
 
 export type Kind = 'context' | 'goal' | 'expense' | 'experiment' | 'release' | 'note'
+export type Metric = 'revenue' | 'refunds' | 'units' | 'active'
 export interface Entry {
+  metric?: Metric
   id: number
   app: string
   day: string
@@ -24,7 +26,13 @@ export interface Usage {
   mrr?: number | null
 }
 export interface Plan {
-  checks: Record<number, { before: number; after: number }>
+  checks: Record<number, { metric: Metric; before: number; after: number }>
+  reviews: Record<number, {
+    status: 'pending' | 'incomplete' | 'improved' | 'declined' | 'flat'
+    available: string
+    overlap: boolean
+    covered: number
+  }>
   items: Entry[]
   usage: Usage[]
 }

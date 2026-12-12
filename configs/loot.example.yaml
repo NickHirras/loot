@@ -363,6 +363,8 @@ sources:
     #   # Optional: restrict to specific platforms (e.g. ["iOS"] to complement
     #   # Google Play on Android, or omit / ["iOS", "Android"] for combined).
     #   platforms: ["iOS"]
+    #   # Optional daily feature users. See docs/product-health.md.
+    #   feature_events: ["share_completed", "favorite_saved"]
 
   playvitals:
     # Android vitals: daily crash and ANR counts per app version, from the
