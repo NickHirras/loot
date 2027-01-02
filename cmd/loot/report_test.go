@@ -27,7 +27,7 @@ func TestReportCLIAuthAndSections(t *testing.T) {
 				"display_currency": "USD",
 				"app": "Nistis",
 				"stats": {"total_xp": 1200, "level": 4, "countries_count": 5, "population": 42, "era": {"name": "Village"}},
-				"vault": {"display_currency": "USD", "range": {"from":"2026-10-29","to":"2026-11-27","days":30}, "totals": {"revenue_base": 123.45, "units": 12, "refunds": 1}, "prev_totals": {"revenue_base": 100, "units": 10}},
+				"vault": {"money":[{"source":"googleplay","basis":"customer_gross","status":"estimated","amount":10,"currency":"CAD"}], "display_currency": "USD", "range": {"from":"2026-10-29","to":"2026-11-27","days":30}, "totals": {"revenue_base": 123.45, "units": 12, "refunds": 1}, "prev_totals": {"revenue_base": 100, "units": 10}},
 				"audience": [{"product":"Nistis","current":38,"sources":[{"source":"googleplay","count":38,"basis":"active_devices"}]}],
 				"reviews": {"range":"90d","average_rating":5,"total_ratings":4,"total_reviews":0,"by_app":[{"product":"Nistis","average_rating":5,"rating_count":4}]},
 				"attention": {"chests_waiting":[],"bosses_alive":[],"open_mysteries":[],"active_quests":[],"source_errors":[]}
@@ -61,7 +61,7 @@ func TestReportCLIAuthAndSections(t *testing.T) {
 	if gotHeader != "cf-id-1" {
 		t.Errorf("CF-Access-Client-Id = %q, want cf-id-1", gotHeader)
 	}
-	for _, want := range []string{"Loot Report · Nistis · USD", "123.45 USD", "active=38", "5.00★"} {
+	for _, want := range []string{"Loot Report · Nistis · USD", "123.45 USD", "10.00 CAD", "customer_gross", "estimated", "Developer proceeds", "active=38", "5.00★"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("overview output missing %q:\n%s", want, out)
 		}
@@ -118,5 +118,51 @@ func TestReportTrendRequiresMetric(t *testing.T) {
 	err := runReport([]string{"trend", "--url", "http://127.0.0.1:1"})
 	if err == nil || !strings.Contains(err.Error(), "--metric") {
 		t.Fatalf("expected --metric error, got %v", err)
+	}
+}
+
+func TestReportCoverage(t *testing.T) {
+	const payload = `{
+	  "money":[
+	    {"product":"Sample","source":"googleplay","basis":"customer_gross","status":"estimated","currency":"USD","amount":2.99},
+	    {"product":"Sample","source":"appstore","basis":"developer_proceeds","status":"provisional","currency":"USD","amount":50.61}
+	  ],
+	  "reports":[{"product":"Sample","source":"googleplay","report":"play_traffic","status":"permission","first":"2026-10-01","last":"2026-11-01","delay":"3 days","next":"Check access","suppressed":5}],
+	  "observations":[
+	    {"product":"Sample","source":"googleplay","report":"play_traffic","day":"2026-11-01","metric":"visitors","status":"measured","value":42,"dimensions":{"country":"BR"}},
+	    {"product":"Sample","source":"googleplay","report":"play_traffic","day":"2026-11-01","metric":"acquisitions","status":"suppressed","value":-999}
+	  ],
+	  "more":true
+	}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/coverage" ||
+			r.URL.RawQuery != "app=Sample&from=2026-10-01&limit=2&offset=10&report=play_traffic&to=2026-11-01" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, payload)
+	}))
+	defer srv.Close()
+	args := []string{"coverage", "--app", "Sample", "--url", srv.URL, "--from", "2026-10-01", "--to", "2026-11-01", "--report", "play_traffic", "--limit", "2", "--offset", "10"}
+	out, err := captureStdout(t, func() error { return runReport(args) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"developer_proceeds", "provisional", "customer_gross", "estimated", "2.99 USD", "50.61 USD", "permission", "Check access", "3 days", "42", `"country":"BR"`, "suppressed", "—", "--offset by 2"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in %s", want, out)
+		}
+	}
+	if strings.Contains(out, "53.60") || strings.Contains(out, "-999") {
+		t.Errorf("mixed money or printed suppressed reading: %s", out)
+	}
+	out, err = captureStdout(t, func() error { return runReport(append(args, "--json")) })
+	if err != nil || !strings.Contains(out, `"more":true`) {
+		t.Fatalf("coverage json: %s, %v", out, err)
+	}
+	for _, p := range []reportParams{{offset: -1}, {limit: 501}} {
+		if _, _, err := reportRequest("coverage", p); err == nil {
+			t.Fatalf("invalid pagination accepted: %+v", p)
+		}
 	}
 }

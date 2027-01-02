@@ -387,4 +387,5 @@ ALTER TABLE radar_points ADD COLUMN genre TEXT NOT NULL DEFAULT '';
 	},
 	{Name: "0019_notifications", SQL: notificationsMigration},
 	{Name: "0020_proposals", SQL: proposalsMigration},
+	{Name: "0021_provider_reports", SQL: reportsMigration},
 }

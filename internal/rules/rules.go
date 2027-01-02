@@ -235,7 +235,7 @@ func (e *Engine) Classify(ctx context.Context, ev core.Event) (core.Drop, error)
 	if err != nil {
 		return core.Drop{}, err
 	}
-	data := e.buildTmplData(ev, facts.payload)
+	data := e.buildTmplData(ev, facts.payload, i18n.BaseLang)
 
 	var (
 		chosen  *Rule
@@ -489,7 +489,7 @@ func (e *Engine) Rerender(ctx context.Context, d core.Drop, ev core.Event) (stri
 	if len(ev.Payload) > 0 {
 		_ = json.Unmarshal(ev.Payload, &payload)
 	}
-	data := e.buildTmplData(ev, payload)
+	data := e.buildTmplData(ev, payload, i18n.BaseLang)
 
 	title := e.render(d.Rule, "title", then.Title, data)
 	subtitle := e.render(d.Rule, "subtitle", then.Subtitle, data)
@@ -520,7 +520,7 @@ func (e *Engine) Rerender(ctx context.Context, d core.Drop, ev core.Event) (stri
 	return title, subtitle, true
 }
 
-func (e *Engine) buildTmplData(ev core.Event, payload map[string]any) tmplData {
+func (e *Engine) buildTmplData(ev core.Event, payload map[string]any, lang string) tmplData {
 	d := tmplData{
 		Source:      ev.Source,
 		SourceName:  core.SourceDisplayName(ev.Source),
@@ -538,6 +538,16 @@ func (e *Engine) buildTmplData(ev core.Event, payload map[string]any) tmplData {
 	}
 	if ev.Amount > 0 {
 		d.AmountFmt = FormatAmount(ev.Amount, ev.Currency)
+		if ev.Kind == "sales_day" {
+			switch ev.Source {
+			case "googleplay":
+				label, _ := i18n.Lookup(lang, "fb_coverage_play_amount")
+				d.AmountFmt += " " + label
+			case "appstore":
+				label, _ := i18n.Lookup(lang, "fb_coverage_apple_amount")
+				d.AmountFmt += " " + label
+			}
+		}
 	}
 	if ev.AmountBase > 0 {
 		d.AmountBaseFmt = FormatAmount(ev.AmountBase, e.displayCurrency)

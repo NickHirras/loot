@@ -52,6 +52,10 @@ func (f *fakeASC) handler() http.Handler {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 
+		if r.URL.Path == "/v1/apps" {
+			_, _ = w.Write([]byte(`{"data":[]}`))
+			return
+		}
 		q := r.URL.Query()
 		reportType := q.Get("filter[reportType]")
 		date := q.Get("filter[reportDate]")

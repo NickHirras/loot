@@ -306,7 +306,7 @@ func runServe(args []string) error {
 				log.Warn("revenuecat webhook has no secret; anyone who can reach /hooks/revenuecat can post drops")
 			}
 			if len(rc.Projects) > 0 {
-				log.Info("revenuecat overview polling configured", "projects", len(rc.Projects))
+				log.Info("revenuecat overview and chart polling configured", "projects", len(rc.Projects))
 			}
 		}
 	}
@@ -339,6 +339,10 @@ func runServe(args []string) error {
 		if err != nil {
 			log.Warn("google play source unavailable", "error", err)
 		} else {
+			src.EarningsMonths, err = st.PlaySalesMonths(ctx)
+			if err != nil {
+				log.Warn("could not identify historical Play sales months", "error", err)
+			}
 			sources = append(sources, src)
 			log.Info("google play source configured",
 				"bucket", src.Bucket,
@@ -585,7 +589,7 @@ func removeDemoDB(cfg config.Config) error {
 }
 
 // newRevenueCat constructs the RevenueCat source, loading the optional v2 API
-// key when overview metrics polling is configured.
+// key when overview and chart polling is configured.
 func newRevenueCat(cfg config.Config, log *slog.Logger) (*revenuecat.Source, error) {
 	rc := revenuecat.New(cfg.Sources.RevenueCat.Secret, log)
 	rc.Apps = cfg.RevenueCatApps()

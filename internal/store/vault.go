@@ -24,7 +24,7 @@ import (
 //
 // Signed math: a refund is a ledger row whose kind is "refund" or whose
 // quantity is negative, and ledger sources must store its amount negative.
-// Revenue therefore nets out by summing amount_base over every ledger row,
+// Revenue therefore nets out by summing proceeds_base over every ledger row,
 // while units (paid sales, excluding free downloads) and refunds are two positive
 // counts so a day with 10 sales and 2 refunds reads as "10 / 2", not "8".
 const ledgerRows = `e.is_ledger = 1 AND e.kind <> 'sales_day'`
@@ -33,7 +33,7 @@ const isRefund = `(e.kind = 'refund' OR e.quantity < 0)`
 
 // Historical Vault units include zero-proceeds purchases such as promo codes.
 // Downloads and refunds are separate. Commercial targets require positive proceeds.
-const isPaidUnit = `NOT ` + isRefund + ` AND e.kind <> 'download'`
+const isPaidUnit = `NOT ` + isRefund + ` AND e.kind NOT IN ('download','play_earnings')`
 
 const hasProceeds = isPaidUnit + ` AND e.amount_base > 0`
 
@@ -108,6 +108,7 @@ type VaultRealtime struct {
 
 // VaultSummary is the whole of GET /api/vault/summary.
 type VaultSummary struct {
+	Money           []MoneyBasis       `json:"money"`
 	DisplayCurrency string             `json:"display_currency"`
 	Range           VaultRange         `json:"range"`
 	Totals          VaultTotals        `json:"totals"`
@@ -142,6 +143,9 @@ func (s *Store) VaultSummary(ctx context.Context, from, to, displayCurrency, tod
 		ByCountry:       []CountrySlice{},
 	}
 
+	if out.Money, err = s.MoneyByBasis(ctx, from, to); err != nil {
+		return out, err
+	}
 	if out.Totals, err = s.vaultTotals(ctx, from, to); err != nil {
 		return out, err
 	}
@@ -182,7 +186,7 @@ func (s *Store) vaultTotals(ctx context.Context, from, to string) (VaultTotals, 
 		refunds sql.NullInt64
 	)
 	err := s.q.QueryRowContext(ctx, `
-        SELECT COALESCE(SUM(e.amount_base), 0),
+        SELECT COALESCE(SUM(e.proceeds_base), 0),
                COALESCE(SUM(CASE WHEN `+isPaidUnit+` THEN e.quantity ELSE 0 END), 0),
                COALESCE(SUM(CASE WHEN `+isRefund+` THEN ABS(e.quantity) ELSE 0 END), 0)
         FROM events e
@@ -230,7 +234,7 @@ func (s *Store) vaultSeries(ctx context.Context, from, to string, days int) ([]V
 	strict, strictArgs := s.scopeStrict("e")
 	rows, err := s.q.QueryContext(ctx, `
         SELECT e.day, e.source,
-               COALESCE(SUM(e.amount_base), 0),
+               COALESCE(SUM(e.proceeds_base), 0),
                COALESCE(SUM(CASE WHEN `+isPaidUnit+` THEN e.quantity ELSE 0 END), 0)
         FROM events e
         WHERE `+ledgerRows+` AND e.day BETWEEN ? AND ?`+strict+`
@@ -271,12 +275,12 @@ func (s *Store) vaultBreakdowns(ctx context.Context, from, to string, totalReven
 	}, error) {
 		rows, err := s.q.QueryContext(ctx, `
             SELECT `+column+`,
-                   COALESCE(SUM(e.amount_base), 0),
+                   COALESCE(SUM(e.proceeds_base), 0),
                    COALESCE(SUM(CASE WHEN `+isPaidUnit+` THEN e.quantity ELSE 0 END), 0)
             FROM events e
             WHERE `+ledgerRows+` AND e.day BETWEEN ? AND ?`+strict+`
             GROUP BY `+column+`
-            ORDER BY SUM(e.amount_base) DESC, SUM(e.quantity) DESC`,
+            ORDER BY SUM(e.proceeds_base) DESC, SUM(e.quantity) DESC`,
 			append([]any{from, to}, strictArgs...)...)
 		if err != nil {
 			return nil, fmt.Errorf("vault breakdown %s: %w", column, err)

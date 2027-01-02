@@ -81,7 +81,7 @@ func (b *Brief) checkCoverage() {
 		if a.FreeUnits > 0 {
 			add(a.App, "vault", "Separate free and paid purchases", fmt.Sprintf("The ledger recorded %d units with zero proceeds and %d with positive proceeds.", a.FreeUnits, a.PaidUnits), "Check promotion results against activation, return visits and feedback. Count first-time payers separately.")
 		} else if a.Units > 0 && a.Revenue == 0 {
-			add(a.App, "vault", "Units recorded without net revenue", fmt.Sprintf("The ledger shows %d units and zero net proceeds.", a.Units), "Check the store report for free trials, promotions and refunds before counting units as paying customers.")
+			add(a.App, "vault", "Units recorded without confirmed proceeds", fmt.Sprintf("The ledger shows %d units without corresponding proceeds.", a.Units), "Check monthly Play earnings, promotions and refunds before counting units as paying customers.")
 		}
 		if a.Downloads != nil && *a.Downloads > 0 && len(a.Activity) == 0 && a.Usage == nil {
 			add(a.App, "apps", "Downloads have no activity data", "Downloads alone cannot show whether people return.", "Connect product analytics or send daily usage aggregates to measure engagement.")

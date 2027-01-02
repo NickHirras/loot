@@ -172,3 +172,27 @@ func TestProposalsOptIn(t *testing.T) {
 		}
 	}
 }
+
+func TestCoverageTool(t *testing.T) {
+	stub := &stubDoer{resp: json.RawMessage(`{"reports":[{"status":"permission"}],"more":true}`)}
+	srv := mcp.New(mcp.Options{Client: stub})
+	replies := runRPC(t, srv,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"loot_coverage","arguments":{"app":"Sample","report":"rc_trial_conversion","from":"2026-10-01","to":"2026-11-01","limit":25,"offset":50}}}`,
+	)
+	listed := false
+	for _, item := range replies[0]["result"].(map[string]any)["tools"].([]any) {
+		tool := item.(map[string]any)
+		if tool["name"] == "loot_coverage" {
+			listed = tool["annotations"].(map[string]any)["readOnlyHint"] == true
+		}
+	}
+	if !listed || stub.lastPath != "/api/coverage" || stub.lastMethod != "GET" || stub.lastBody != nil ||
+		stub.lastQuery.Encode() != "app=Sample&from=2026-10-01&limit=25&offset=50&report=rc_trial_conversion&to=2026-11-01" {
+		t.Fatalf("coverage tool listed read-only: %v, request %+v", listed, stub)
+	}
+	content := replies[1]["result"].(map[string]any)["content"].([]any)[0].(map[string]any)
+	if !strings.Contains(content["text"].(string), "permission") {
+		t.Errorf("missing status in %v", content)
+	}
+}

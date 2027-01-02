@@ -23,10 +23,8 @@ var salesObjectRe = regexp.MustCompile(`^sales/salesreport_(\d{6})\.zip$`)
 // salesPrefix is the bucket folder holding the estimated sales reports.
 const salesPrefix = "sales/"
 
-// grossNote travels in every sales payload. Estimated sales are what the
-// customer was charged, before Play's 15–30% service fee and before any
-// withholding: the monthly earnings report is the net truth.
-const grossNote = "gross customer charge; Play's service fee is not deducted (see the earnings report for net)"
+// The legacy Proceeds field in summaries carries an estimated buyer charge.
+const grossNote = "Estimated gross customer charge before Play fees and withholding. See monthly earnings for reported proceeds."
 
 // SaleRow is one order line of the estimated sales report.
 //
@@ -34,7 +32,7 @@ const grossNote = "gross customer charge; Play's service fee is not deducted (se
 // deliberately not fields here: they are personal data that no drop needs.
 type SaleRow struct {
 	OrderNumber     string
-	ChargedDate     string // as written by Play, Pacific Time
+	ChargedDate     string // as written by Play, documented in UTC
 	Timestamp       string
 	FinancialStatus string
 	DeviceModel     string
@@ -135,7 +133,7 @@ func ParseSalesCSV(raw []byte) ([]SaleRow, error) {
 	return rows, nil
 }
 
-// Day returns the row's business day (YYYY-MM-DD in Pacific Time), or "" when
+// Day returns the reported day, falling back to a localized timestamp, or "" when
 // the report carried neither a parsable date nor a parsable timestamp.
 func (r SaleRow) Day(loc *time.Location) string {
 	if d, ok := parseReportDate(r.ChargedDate); ok {
@@ -242,6 +240,8 @@ func (s *Source) rowEvent(r SaleRow, day string, observed time.Time) core.Event 
 		"country":          r.Country,
 		"day":              day,
 		"gross":            true,
+		"basis":            "gross",
+		"status":           "estimated",
 		"note":             grossNote,
 	})
 
@@ -280,7 +280,7 @@ type dayTotals struct {
 	subUnits int
 	// countries counts charged lines per country of the buyer.
 	countries map[string]int
-	// byCurrency holds net proceeds per currency. Play bills in the buyer's
+	// byCurrency holds signed gross charges per currency. Play bills in the buyer's
 	// currency, so one day is routinely a mix of them.
 	byCurrency map[string]float64
 	// bySKU is keyed currency -> sku, so the SKU breakdown reported alongside
@@ -377,11 +377,8 @@ func (d *dayTotals) topCountry() string {
 // SalesDayPayload is the payload of a `sales_day` event: core.SalesDaySummary,
 // which every ledger source shares, plus the Play specifics.
 //
-// Amounts are gross — what the customer was charged. Play's 15–30% service fee
-// and any withheld tax are not deducted, because the estimated sales report
-// does not know about them; the monthly earnings report does, and is the net
-// truth. Gross and Note say so inside the payload so nobody reads a chest drop
-// as take-home pay.
+// The summary preserves the sales report's gross basis. Merchant amounts
+// arrive separately in monthly earnings snapshots.
 type SalesDayPayload struct {
 	core.SalesDaySummary
 	Package string `json:"package"`
@@ -397,6 +394,8 @@ type SalesDayPayload struct {
 	ByCurrency    map[string]float64 `json:"by_currency,omitempty"`
 	ByCountry     map[string]int     `json:"by_country,omitempty"`
 	Gross         bool               `json:"gross"`
+	Basis         string             `json:"basis"`
+	Status        string             `json:"status"`
 	Note          string             `json:"note"`
 }
 
@@ -443,6 +442,8 @@ func (s *Source) summaryEvent(d *dayTotals, observed time.Time) core.Event {
 		ByCurrency:    byCurrency,
 		ByCountry:     d.countries,
 		Gross:         true,
+		Basis:         "gross",
+		Status:        "estimated",
 		Note:          grossNote,
 	})
 

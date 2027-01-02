@@ -74,7 +74,7 @@ func (s *Store) QuestProgress(ctx context.Context, q core.Quest) (float64, error
 	)
 	switch q.Metric {
 	case core.MetricRevenue:
-		query = `SELECT COALESCE(SUM(e.amount_base), 0) FROM events e
+		query = `SELECT COALESCE(SUM(e.proceeds_base), 0) FROM events e
                  WHERE ` + ledgerRows + ` AND e.day BETWEEN ? AND ?` + where
 		bind = append(window, args...)
 
@@ -146,7 +146,7 @@ func (s *Store) QuestProgress(ctx context.Context, q core.Quest) (float64, error
 // invented out of nothing.
 func (s *Store) MetricDays(ctx context.Context) (map[core.Metric]int, error) {
 	checks := map[core.Metric]string{
-		core.MetricRevenue:     `SELECT COUNT(DISTINCT e.day) FROM events e WHERE ` + ledgerRows + ` AND e.amount_base <> 0`,
+		core.MetricRevenue:     `SELECT COUNT(DISTINCT e.day) FROM events e WHERE ` + ledgerRows + ` AND e.proceeds_base <> 0`,
 		core.MetricUnits:       `SELECT COUNT(DISTINCT e.day) FROM events e WHERE ` + ledgerRows + ` AND ` + hasProceeds + ` AND e.quantity > 0`,
 		core.MetricInstalls:    `SELECT COUNT(DISTINCT day) FROM events WHERE kind = 'install'`,
 		core.MetricSubscribers: `SELECT COUNT(DISTINCT day) FROM events WHERE kind = 'subscription_snapshot'`,

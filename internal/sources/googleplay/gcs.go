@@ -172,10 +172,13 @@ func (s *Source) do(ctx context.Context, endpoint, what string) ([]byte, error) 
 
 	if resp.StatusCode != http.StatusOK {
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return nil, s.httpError(resp.StatusCode, resp.Status, what, string(snippet))
+		return nil, &responseError{resp.StatusCode, s.httpError(resp.StatusCode, resp.Status, what, string(snippet))}
 	}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxObjectBytes))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxObjectBytes+1))
+	if len(body) > maxObjectBytes {
+		return nil, fmt.Errorf("googleplay: %s: object too large", what)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("googleplay: read %s: %w", what, err)
 	}
@@ -200,4 +203,9 @@ func (s *Source) httpError(code int, status, what, snippet string) error {
 	default:
 		return fmt.Errorf("googleplay: %s: %s: %s", what, status, strings.TrimSpace(snippet))
 	}
+}
+
+type responseError struct {
+	code int
+	error
 }

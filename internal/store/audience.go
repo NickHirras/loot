@@ -446,7 +446,7 @@ func (s *Store) productLedgerBySource(ctx context.Context) ([]ledgerProductRow, 
                COALESCE(SUM(CASE WHEN `+isPaidUnit+` THEN e.quantity ELSE 0 END), 0),
                COALESCE(SUM(CASE WHEN `+isPaidUnit+` AND COALESCE(e.amount_base, 0) = 0 THEN e.quantity ELSE 0 END), 0),
                COALESCE(SUM(CASE WHEN `+isRefund+` THEN ABS(e.quantity) ELSE 0 END), 0),
-               COALESCE(SUM(e.amount_base), 0)
+               COALESCE(SUM(e.proceeds_base), 0)
         FROM events e
         WHERE `+ledgerRows+strict+`
         GROUP BY 1, 2`, strictArgs...)

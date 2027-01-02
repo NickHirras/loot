@@ -461,7 +461,7 @@ func (s *Store) hearthCountries(ctx context.Context) ([]HearthCountry, map[strin
 	rows, err := s.q.QueryContext(ctx, `
         SELECT e.country,
                COALESCE(SUM(`+hearthPopulation+`), 0),
-               COALESCE(SUM(CASE WHEN `+ledgerRows+` THEN e.amount_base ELSE 0 END), 0),
+               COALESCE(SUM(CASE WHEN `+ledgerRows+` THEN e.proceeds_base ELSE 0 END), 0),
                MIN(e.day), MAX(e.day), COUNT(*)
         FROM events e
         WHERE e.country <> ''`+strict+`
@@ -518,7 +518,7 @@ func (s *Store) hearthFleet(ctx context.Context) ([]HearthVessel, error) {
 	rows, err := s.q.QueryContext(ctx, `
         SELECT e.source,
                COALESCE(SUM(`+hearthPopulationNoInstalls+`), 0),
-               COALESCE(SUM(CASE WHEN `+ledgerRows+` THEN e.amount_base ELSE 0 END), 0),
+               COALESCE(SUM(CASE WHEN `+ledgerRows+` THEN e.proceeds_base ELSE 0 END), 0),
                MIN(e.day), MAX(e.day)
         FROM events e
         WHERE e.country = ''`+strict+`

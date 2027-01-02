@@ -163,10 +163,12 @@ Then check it before you wait six hours to find out:
 
 A failure says which of the two things went wrong: a `403` prints the exact Play Console permissions to tick, a `404` prints where the bucket id comes from.
 
-**What Loot reads.** Two report families, both monthly files that Play rewrites in place every day:
+**What Loot reads.** See [Google Play bulk reports](sources/googleplay.md) for the file formats, timing and correction rules.
 
 | file | becomes |
 |---|---|
+| `earnings/earnings_YYYYMM.zip` | signed merchant proceeds, including fees, refunds and adjustments |
+| `stats/store_performance/` | separate country and traffic breakdowns of listing visitors and acquisitions |
 | `sales/salesreport_YYYYMM.zip` | one **silent ledger row** per order line (`sale`, `iap`, `subscription` or `refund`), plus one `sales_day` chest summary per app per day |
 | `stats/installs/installs_<package>_YYYYMM_overview.csv` | silent `install` and `active_devices` counters, plus one `installs_day` chest drop per day |
 | `stats/installs/installs_<package>_YYYYMM_country.csv` | silent per-country `install` events, which is what founds **settlements** |
@@ -174,8 +176,8 @@ A failure says which of the two things went wrong: a `403` prints the exact Play
 The other statistics dimensions (device, os_version, carrier, language, app_version…) are ignored. Buyer city, state and postal code are columns of the sales report and are deliberately never stored.
 
 > [!IMPORTANT]
-> **Estimated sales are gross.** `Charged Amount` is what the customer paid. Play's 15–30% service fee and any withheld tax are still in it, so the vault will read high against your bank statement. Every Play payload carries `"gross": true` and says so. The monthly **earnings** report is the net truth; ingesting it is a later quest.
+> **Estimated sales are gross.** Loot counts purchases and refunds from sales rows. Revenue excludes their gross charges, including historical rows, and uses the monthly earnings report for Play proceeds. A missing statement leaves proceeds unknown. Neither Apple's provisional developer proceeds nor Play's merchant amounts confirm a bank payout.
 
 Because the current month's file is still being rewritten and late rows genuinely arrive, a day only gets its `sales_day` summary once it is older than yesterday in Pacific Time (the timezone Play states financial reports in; statistics are UTC). Rows for an unsettled day are still stored the moment they appear (the vault sums rows, not summaries). They just do not mint a chest yet. If a row for an already-summarized day turns up later, it is stored and the summary is *not* re-emitted, so a day can never be counted twice.
 
-The first poll reads `backfill_months` months (the current one and last, by default) and turns every settled day in them into a chest. That is roughly six weeks of history waiting to be opened, and it gives the "best day ever" rules a baseline to beat. Afterwards each poll re-lists the bucket but only downloads a file whose `md5Hash` has changed, so a quiet day costs two listings and nothing else.
+The first poll reads `backfill_months` months (the current one and last, by default) and turns every settled day in them into a chest. That is roughly six weeks of history waiting to be opened, and it gives the "best day ever" rules a baseline to beat. Afterwards each poll re-lists the bucket but only downloads a file whose `md5Hash` has changed, so unchanged files need no download.

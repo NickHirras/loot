@@ -55,7 +55,7 @@ func TestOverviewPollEmitsActiveUsersAudience(t *testing.T) {
 		t.Fatalf("Check: %v", err)
 	}
 
-	events, _, err := s.Poll(context.Background(), nil)
+	events, _, err := s.pollOverview(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("Poll: %v", err)
 	}
@@ -65,8 +65,8 @@ func TestOverviewPollEmitsActiveUsersAudience(t *testing.T) {
 	if gotPath != "/v2/projects/proj_nistis/metrics/overview" {
 		t.Errorf("path = %q", gotPath)
 	}
-	if len(events) != 1 {
-		t.Fatalf("events = %d, want 1", len(events))
+	if len(events) != 3 {
+		t.Fatalf("events = %d, want 3", len(events))
 	}
 	ev := events[0]
 	if ev.Source != Name || ev.Kind != core.KindAudience || ev.App != "Nistis" ||

@@ -29,7 +29,8 @@ Pass --json for machine-readable output (suitable for scripts and AI agents).
 
 Sections:
   overview   (default) Combined report: stats, revenue, scorecards, audience, ratings, funnel, alerts
-  vault      Settled revenue, units, refunds, breakdowns, subscriptions and scorecards
+  coverage   Provider availability, money by basis and currency, and observations
+  vault      Developer proceeds, units, refunds, breakdowns, subscriptions and scorecards
   hearth     Audience per app & store, GitHub downloads, settlements, fleet and era
   trend      Daily time series for one Hearth metric (--metric required)
   reviews    App store ratings summary, per-app breakdown and written reviews
@@ -71,7 +72,11 @@ func runReport(args []string) error {
 		stars         = fs.String("stars", "", "star filter for reviews (1..5 or low)")
 		month         = fs.String("month", "", "recap month as YYYY-MM")
 		season        = fs.String("season", "", "recap year as YYYY")
-		limit         = fs.Int("limit", 0, "max items to fetch (drops or reviews)")
+		limit         = fs.Int("limit", 0, "max items to fetch (drops, reviews or coverage, default 100 for coverage, max 500)")
+		report        = fs.String("report", "", "coverage observations for this exact report name")
+		from          = fs.String("from", "", "coverage start YYYY-MM-DD (default window 90 days)")
+		to            = fs.String("to", "", "coverage end YYYY-MM-DD")
+		offset        = fs.Int("offset", 0, "coverage observations to skip")
 		before        = fs.String("before", "", "pagination cursor for drops (next_before)")
 	)
 	fs.Usage = func() {
@@ -108,6 +113,10 @@ func runReport(args []string) error {
 		month:         *month,
 		season:        *season,
 		limit:         *limit,
+		report:        *report,
+		from:          *from,
+		to:            *to,
+		offset:        *offset,
 		before:        *before,
 	})
 	if err != nil {
@@ -140,6 +149,10 @@ type reportParams struct {
 	month         string
 	season        string
 	limit         int
+	report        string
+	from          string
+	to            string
+	offset        int
 	before        string
 }
 
@@ -163,6 +176,26 @@ func reportRequest(section string, p reportParams) (string, url.Values, error) {
 			q.Set("include_series", "1")
 		}
 		return "/api/report", q, nil
+	case "coverage":
+		if p.offset < 0 || p.limit < 0 || p.limit > 500 {
+			return "", nil, fmt.Errorf("coverage requires a non-negative --offset and --limit up to 500")
+		}
+		if p.report != "" {
+			q.Set("report", p.report)
+		}
+		if p.from != "" {
+			q.Set("from", p.from)
+		}
+		if p.to != "" {
+			q.Set("to", p.to)
+		}
+		if p.offset > 0 {
+			q.Set("offset", strconv.Itoa(p.offset))
+		}
+		if p.limit > 0 {
+			q.Set("limit", strconv.Itoa(p.limit))
+		}
+		return "/api/coverage", q, nil
 	case "vault":
 		if p.rangeKey != "" {
 			q.Set("range", p.rangeKey)
@@ -254,6 +287,12 @@ func printReportSection(w io.Writer, section string, raw json.RawMessage) error 
 		}
 		printOverviewReport(w, rep)
 		return nil
+	case "coverage":
+		var c store.Coverage
+		if err := json.Unmarshal(raw, &c); err != nil {
+			return err
+		}
+		return printCoverage(w, c)
 	case "vault":
 		var v store.VaultSummary
 		if err := json.Unmarshal(raw, &v); err != nil {
@@ -515,12 +554,13 @@ func printVaultReport(w io.Writer, v store.VaultSummary) {
 }
 
 func printVaultSummaryBlock(w io.Writer, v store.VaultSummary) {
-	fmt.Fprintf(w, "Revenue (%dd): %s (prev %s) · Units: %s (prev %s) · Refunds: %s\n",
+	fmt.Fprintf(w, "Developer proceeds (%dd): %s (prev %s) · Units: %s (prev %s) · Refunds: %s\n",
 		v.Range.Days,
 		money(v.Totals.RevenueBase, v.DisplayCurrency),
 		money(v.PrevTotals.RevenueBase, v.DisplayCurrency),
 		thousands(v.Totals.Units), thousands(v.PrevTotals.Units),
 		thousands(v.Totals.Refunds))
+	_ = printBasis(w, v.Money)
 	if v.Subscriptions.Active != nil {
 		asOf := ""
 		if v.Subscriptions.AsOf != nil {
@@ -529,7 +569,7 @@ func printVaultSummaryBlock(w io.Writer, v store.VaultSummary) {
 		fmt.Fprintf(w, "Active subscriptions: %s%s\n", thousands(*v.Subscriptions.Active), asOf)
 	}
 	if v.Realtime.RevenueCatPurchasesToday > 0 {
-		fmt.Fprintf(w, "Realtime today (RevenueCat): %s purchases · %s\n",
+		fmt.Fprintf(w, "Realtime estimate today (RevenueCat): %s purchases · %s\n",
 			thousands(v.Realtime.RevenueCatPurchasesToday),
 			money(v.Realtime.RevenueCatAmountBaseToday, v.DisplayCurrency))
 	}

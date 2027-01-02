@@ -443,8 +443,8 @@ func TestRecordsAndTotals(t *testing.T) {
 	}
 	rec := board.Records
 
-	if rec.BestRevenueDay.Day != "2026-08-02" || rec.BestRevenueDay.Value != 460 {
-		t.Errorf("best revenue day = %+v, want 2026-08-02 / 460", rec.BestRevenueDay)
+	if rec.BestRevenueDay.Day != "2026-08-02" || rec.BestRevenueDay.Value != 400 {
+		t.Errorf("best revenue day = %+v, want 2026-08-02 / 400", rec.BestRevenueDay)
 	}
 	if rec.BestUnitsDay.Day != "2026-08-02" || rec.BestUnitsDay.Value != 34 {
 		t.Errorf("best units day = %+v, want 2026-08-02 / 34", rec.BestUnitsDay)
@@ -453,8 +453,8 @@ func TestRecordsAndTotals(t *testing.T) {
 	for _, s := range rec.BestRevenueDayBySource {
 		bySource[s.Source] = store.DayValue{Day: s.Day, Value: s.Value}
 	}
-	if got := bySource["googleplay"]; got.Day != "2026-08-03" || got.Value != 90 {
-		t.Errorf("googleplay best day = %+v, want 2026-08-03 / 90", got)
+	if got := bySource["googleplay"]; got.Value != 0 {
+		t.Errorf("googleplay best day = %+v, gross charges must not set a revenue record", got)
 	}
 	if rec.BiggestDrop == nil || rec.BiggestDrop.XP != 1000 {
 		t.Errorf("biggest drop = %+v, want the 1000 XP legendary", rec.BiggestDrop)
@@ -464,8 +464,8 @@ func TestRecordsAndTotals(t *testing.T) {
 	}
 
 	tot := board.Totals
-	if tot.RevenueBase != 620 {
-		t.Errorf("lifetime revenue = %v, want 620", tot.RevenueBase)
+	if tot.RevenueBase != 470 {
+		t.Errorf("lifetime revenue = %v, want 470", tot.RevenueBase)
 	}
 	if tot.Units != 50 {
 		t.Errorf("lifetime units = %d, want 50", tot.Units)
@@ -555,8 +555,8 @@ func TestRecapAggregation(t *testing.T) {
 	if recap.Period.Key != "2026-07" {
 		t.Fatalf("recap period = %s", recap.Period.Key)
 	}
-	if recap.RevenueBase != 360 {
-		t.Errorf("revenue = %v, want 360", recap.RevenueBase)
+	if recap.RevenueBase != 320 {
+		t.Errorf("revenue = %v, want 320", recap.RevenueBase)
 	}
 	// Stated as a fact, with a direction and no verdict.
 	if recap.RevenueDelta.Previous != 200 || recap.RevenueDelta.Direction != "up" || !recap.RevenueDelta.HasBasis {
@@ -565,8 +565,8 @@ func TestRecapAggregation(t *testing.T) {
 	if recap.Units != 29 {
 		t.Errorf("units = %d, want 29", recap.Units)
 	}
-	if recap.BestDay.Day != "2026-07-14" || recap.BestDay.Value != 300 {
-		t.Errorf("best day = %+v, want 2026-07-14 / 300", recap.BestDay)
+	if recap.BestDay.Day != "2026-07-14" || recap.BestDay.Value != 260 {
+		t.Errorf("best day = %+v, want 2026-07-14 / 260", recap.BestDay)
 	}
 
 	// New countries are countries whose *first ever* event fell in the window:
@@ -601,8 +601,8 @@ func TestRecapAggregation(t *testing.T) {
 		t.Fatalf("no highlights written")
 	}
 	first := recap.Highlights[0]
-	if first.Kind != "best_day" || first.Args["day"] != "2026-07-14" || first.Args["value"] != 300.0 {
-		t.Errorf("first highlight = %+v, want the best day, 2026-07-14, 300", first)
+	if first.Kind != "best_day" || first.Args["day"] != "2026-07-14" || first.Args["value"] != 260.0 {
+		t.Errorf("first highlight = %+v, want the best day, 2026-07-14, 260", first)
 	}
 	byKind := map[string]codex.Highlight{}
 	for _, h := range recap.Highlights {

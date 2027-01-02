@@ -53,7 +53,7 @@ func (s *Store) DailySeries(ctx context.Context, metric SeriesMetric, from, to s
                  FROM events e WHERE ` + ledgerRows + ` AND e.day BETWEEN ? AND ?
                  GROUP BY e.source, e.app, e.day`
 	case SeriesRevenue:
-		query = `SELECT e.source, e.app, e.day, COALESCE(SUM(e.amount_base), 0)
+		query = `SELECT e.source, e.app, e.day, COALESCE(SUM(e.proceeds_base), 0)
                  FROM events e WHERE ` + ledgerRows + ` AND e.day BETWEEN ? AND ?
                  GROUP BY e.source, e.app, e.day`
 	case SeriesRefunds:

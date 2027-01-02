@@ -514,14 +514,14 @@ func TestSalesDayRules(t *testing.T) {
 			lookup:     seenCountry("US"),
 			event:      salesDay("com.example.app", 12, 41.50, "USD"),
 			wantRarity: core.Common,
-			wantTitle:  "12 sales · 41.50 USD",
+			wantTitle:  "12 sales · 41.50 USD provisional proceeds",
 		},
 		{
 			name:       "a hundred or more is rare",
 			lookup:     seenCountry("US"),
 			event:      salesDay("com.example.app", 90, 240, "USD"),
 			wantRarity: core.Rare,
-			wantTitle:  "90 sales · 240.00 USD",
+			wantTitle:  "90 sales · 240.00 USD provisional proceeds",
 		},
 		{
 			name:       "a record day is epic and names the source",
@@ -820,8 +820,8 @@ func TestSalesDayTitlesReadWell(t *testing.T) {
 		ev   core.Event
 		want string
 	}{
-		{mk(1, 14, 0), "1 sale · 14.00 USD"},
-		{mk(3, 42, 1), "3 sales · 42.00 USD"},
+		{mk(1, 14, 0), "1 sale · 14.00 USD provisional proceeds"},
+		{mk(3, 42, 1), "3 sales · 42.00 USD provisional proceeds"},
 		{mk(0, 0, 2), "2 downloads"},
 		{mk(0, 0, 1), "1 download"},
 	} {

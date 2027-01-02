@@ -528,7 +528,7 @@ func (s *Store) funnelSiteEvents(ctx context.Context, from, to, name string, rep
 //     installs; RevenueCat is not a store report.
 //   - Purchases: units with positive proceeds over ledgerRows: sales,
 //     in-app purchases and subscription payments, refunds not netted.
-//   - Revenue: the vault's revenue, amount_base over ledgerRows, refunds
+//   - Revenue: the vault's revenue, proceeds_base over ledgerRows, refunds
 //     netted. RevenueCat's estimates stay out, as they do in the vault.
 //
 // When a stage is blank: stores report late, and a day they have not reported
@@ -581,11 +581,12 @@ func (s *Store) funnelStores(ctx context.Context, from, to string, rep *core.Fun
 	units := make([]int, len(rep.Days))
 	free := make([]int, len(rep.Days))
 	revenue := make([]float64, len(rep.Days))
+	missingProceeds := make([]bool, len(rep.Days))
 	rows, err = s.q.QueryContext(ctx, `
         SELECT e.day,
                COALESCE(SUM(CASE WHEN `+hasProceeds+` THEN e.quantity ELSE 0 END), 0),
                COALESCE(SUM(CASE WHEN `+isPaidUnit+` AND e.amount_base = 0 THEN e.quantity ELSE 0 END), 0),
-               COALESCE(SUM(e.amount_base), 0)
+               COALESCE(SUM(e.proceeds_base), 0), COUNT(e.proceeds_base)=0
         FROM events e
         WHERE `+ledgerRows+` AND e.day BETWEEN ? AND ?`+strict+`
         GROUP BY e.day`, append([]any{from, to}, strictArgs...)...)
@@ -598,12 +599,14 @@ func (s *Store) funnelStores(ctx context.Context, from, to string, rep *core.Fun
 			n, z int
 			rev  float64
 		)
-		if err := rows.Scan(&day, &n, &z, &rev); err != nil {
+		var missing bool
+		if err := rows.Scan(&day, &n, &z, &rev, &missing); err != nil {
 			rows.Close()
 			return fmt.Errorf("scan funnel sales: %w", err)
 		}
 		if i, ok := index[day]; ok {
 			units[i], free[i], revenue[i] = n, z, rev
+			missingProceeds[i] = missing
 		}
 	}
 	err = rows.Err()
@@ -620,7 +623,9 @@ func (s *Store) funnelStores(ctx context.Context, from, to string, rep *core.Fun
 		if reported(day, rep.AsOf["sales"]) {
 			rep.Days[i].Purchases = ptr(units[i])
 			rep.Days[i].FreePurchases = ptr(free[i])
-			rep.Days[i].Revenue = ptr(round2(revenue[i]))
+			if !missingProceeds[i] {
+				rep.Days[i].Revenue = ptr(round2(revenue[i]))
+			}
 		}
 	}
 	return nil

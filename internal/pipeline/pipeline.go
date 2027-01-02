@@ -194,6 +194,9 @@ func (p *Pipeline) Ingest(ctx context.Context, ev core.Event) (*core.Drop, error
 func (p *Pipeline) ingest(ctx context.Context, ev core.Event, depth int) (*core.Drop, error) {
 	p.Normalize(&ev)
 
+	if ev.Kind == "report_snapshot" {
+		return nil, p.Store.ReplaceReport(ctx, ev, p.Normalize)
+	}
 	exists, err := p.Store.InsertEvent(ctx, ev)
 	if err != nil {
 		return nil, fmt.Errorf("ingest %s/%s: %w", ev.Source, ev.Kind, err)
@@ -764,6 +767,11 @@ func (s *Scheduler) PollOnce(ctx context.Context, src core.Source) {
 	for _, ev := range events {
 		if _, err := s.Pipeline.Ingest(ctx, ev); err != nil {
 			log.Error("ingest failed", "error", err, "dedupe_key", ev.DedupeKey)
+			// Retry the same files after a failed write. Successful rows are idempotent.
+			newState = nil
+			if pollErr == nil {
+				pollErr = err
+			}
 		}
 	}
 

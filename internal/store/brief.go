@@ -13,13 +13,14 @@ import (
 type BriefDay struct {
 	App, Source, Day                     string
 	Revenue                              float64
+	MissingProceeds                      bool
 	Units, PaidUnits, FreeUnits, Refunds int
 }
 
 func (s *Store) BriefLedger(ctx context.Context, from, to string) ([]BriefDay, error) {
 	scope, args := s.scopeStrict("e")
 	rows, err := s.q.QueryContext(ctx, `
-		SELECT e.product, e.source, e.day, COALESCE(SUM(e.amount_base),0),
+		SELECT e.product, e.source, e.day, COALESCE(SUM(e.proceeds_base),0), COUNT(e.proceeds_base)=0 OR MAX(e.amount<>0 AND e.amount_base=0),
 		       SUM(CASE WHEN `+isPaidUnit+` THEN e.quantity ELSE 0 END),
 		       SUM(CASE WHEN `+hasProceeds+` THEN e.quantity ELSE 0 END),
 		       SUM(CASE WHEN `+isPaidUnit+` AND e.amount_base = 0 THEN e.quantity ELSE 0 END),
@@ -35,7 +36,7 @@ func (s *Store) BriefLedger(ctx context.Context, from, to string) ([]BriefDay, e
 	var result []BriefDay
 	for rows.Next() {
 		var d BriefDay
-		if err := rows.Scan(&d.App, &d.Source, &d.Day, &d.Revenue, &d.Units, &d.PaidUnits, &d.FreeUnits, &d.Refunds); err != nil {
+		if err := rows.Scan(&d.App, &d.Source, &d.Day, &d.Revenue, &d.MissingProceeds, &d.Units, &d.PaidUnits, &d.FreeUnits, &d.Refunds); err != nil {
 			return nil, err
 		}
 		result = append(result, d)

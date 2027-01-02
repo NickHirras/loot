@@ -104,10 +104,10 @@ func TestVaultSummary(t *testing.T) {
 		t.Fatalf("display currency = %q", sum.DisplayCurrency)
 	}
 
-	// 100 + 50 + 25 - 20 = 155. The RC purchase (49.99) and the sales_day
+	// 100 + 50 - 20 = 130 excluding Play gross. The RC purchase (49.99) and the sales_day
 	// rollup (80) are both excluded.
-	if sum.Totals.RevenueBase != 155 {
-		t.Fatalf("revenue = %v, want 155 (no RevenueCat, no double-counted summary)", sum.Totals.RevenueBase)
+	if sum.Totals.RevenueBase != 130 {
+		t.Fatalf("revenue = %v, want 130 (no RevenueCat, no double-counted summary)", sum.Totals.RevenueBase)
 	}
 	if sum.Totals.Units != 19 {
 		t.Fatalf("units = %d, want 19 (10 + 5 + 4, refunds and free downloads excluded)", sum.Totals.Units)
@@ -131,10 +131,10 @@ func TestVaultSummary(t *testing.T) {
 		t.Fatalf("series ends on %s, want %s", sum.Series[len(sum.Series)-1].Day, today)
 	}
 	last := sum.Series[len(sum.Series)-1]
-	if last.RevenueBase != 105 { // 100 - 20 + 25
-		t.Fatalf("today's revenue = %v, want 105", last.RevenueBase)
+	if last.RevenueBase != 80 { // 100 - 20
+		t.Fatalf("today's revenue = %v, want 80", last.RevenueBase)
 	}
-	if last.BySource["appstore"] != 80 || last.BySource["googleplay"] != 25 {
+	if last.BySource["appstore"] != 80 || last.BySource["googleplay"] != 0 {
 		t.Fatalf("today's by_source = %v", last.BySource)
 	}
 	if sum.Series[0].RevenueBase != 0 || sum.Series[0].BySource == nil {
@@ -144,8 +144,8 @@ func TestVaultSummary(t *testing.T) {
 	if len(sum.BySource) != 2 || sum.BySource[0].Source != "appstore" {
 		t.Fatalf("by_source = %+v", sum.BySource)
 	}
-	if sum.BySource[0].RevenueBase != 130 || sum.BySource[0].Share != 0.8387 {
-		t.Fatalf("appstore slice = %+v, want 130 and a 0.8387 share", sum.BySource[0])
+	if sum.BySource[0].RevenueBase != 130 || sum.BySource[0].Share != 1.0 {
+		t.Fatalf("appstore slice = %+v, want 130 and a 1.0 share", sum.BySource[0])
 	}
 	if len(sum.ByApp) != 2 {
 		t.Fatalf("by_app = %+v", sum.ByApp)
@@ -375,8 +375,8 @@ func TestVaultByAppGroupsByProduct(t *testing.T) {
 	if len(sum.ByApp) != 2 {
 		t.Fatalf("by_app rows = %d (%+v), want 2: Nistis merged + the unmapped raw name", len(sum.ByApp), sum.ByApp)
 	}
-	if sum.ByApp[0].App != "Nistis" || sum.ByApp[0].RevenueBase != 17 {
-		t.Fatalf("top row = %+v, want Nistis at 17", sum.ByApp[0])
+	if sum.ByApp[0].App != "Nistis" || sum.ByApp[0].RevenueBase != 14 {
+		t.Fatalf("top row = %+v, want Nistis at 14", sum.ByApp[0])
 	}
 	if sum.ByApp[1].App != "Mystery App" {
 		t.Fatalf("second row = %+v, want the unmapped raw name", sum.ByApp[1])

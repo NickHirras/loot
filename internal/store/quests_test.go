@@ -119,7 +119,7 @@ func TestQuestProgressMetrics(t *testing.T) {
 		source string
 		want   float64
 	}{
-		{metric: core.MetricRevenue, want: 160},                        // 100 + 40 - 10 + 30
+		{metric: core.MetricRevenue, want: 130},                        // 100 + 40 - 10 excluding Play gross
 		{metric: core.MetricRevenue, source: "appstore", want: 130},    // filtered
 		{metric: core.MetricUnits, want: 17},                           // refunds excluded
 		{metric: core.MetricUnits, app: "Weather", want: 3},            //

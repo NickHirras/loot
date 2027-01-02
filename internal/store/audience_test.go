@@ -292,9 +292,9 @@ func TestAudiencePlayAllTimeScorecardAndRevenueCatDedupe(t *testing.T) {
 	// Downloads = 45 (Play installs) + 20 (App Store free download) + 1 (MS Store download) = 66
 	// Purchases = 2 (Play sub) + 3 (App Store sub) = 5
 	// Refunds = 1
-	// Revenue = 19.98 + 29.97 - 9.99 = 39.96
-	if mt.Scorecard.Downloads != 66 || mt.Scorecard.Purchases != 5 || mt.Scorecard.Refunds != 1 || mt.Scorecard.RevenueBase != 39.96 {
-		t.Errorf("Macro Trainer scorecard = %+v, want downloads=66 purchases=5 refunds=1 revenue=39.96", mt.Scorecard)
+	// Revenue = 19.98 excluding Play gross
+	if mt.Scorecard.Downloads != 66 || mt.Scorecard.Purchases != 5 || mt.Scorecard.Refunds != 1 || mt.Scorecard.RevenueBase != 19.98 {
+		t.Errorf("Macro Trainer scorecard = %+v, want downloads=66 purchases=5 refunds=1 revenue=19.98", mt.Scorecard)
 	}
 
 	solo := productAudience(t, h, "Solo App")

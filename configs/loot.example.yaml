@@ -119,7 +119,8 @@ sources:
     # SANDBOX events (TestFlight, Play test tracks, RevenueCat test pings) are
     # stored silently and never found settlements unless this is true.
     include_sandbox: false
-    # Optional: poll RevenueCat REST API v2 /metrics/overview for 28-day active
+    # Optional charts need charts_metrics:charts:read separately.
+    # Poll RevenueCat REST API v2 /metrics/overview for 28-day active
     # users per project (needs a v2 secret key with charts_metrics:overview:read).
     # api_key_path: /etc/loot/revenuecat-api-key.txt
     # projects:

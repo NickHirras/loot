@@ -290,8 +290,8 @@ func TestFunnelStoreStages(t *testing.T) {
 	if got := intv(d9.Purchases); got != 2+1+3 {
 		t.Errorf("purchases = %v, want 6 paid units", got)
 	}
-	if got := floatv(d9.Revenue); got != 5+3-2.5+6.0 {
-		t.Errorf("revenue = %v, want 11.5", got)
+	if got := floatv(d9.Revenue); got != 5+3-2.5 {
+		t.Errorf("revenue = %v, want 5.5 excluding gross Play charges", got)
 	}
 	// The 10th is before the newest report, so it is a reported quiet day.
 	d10 := dayOf(t, rep, "2026-03-10")
