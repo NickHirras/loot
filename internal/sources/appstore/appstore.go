@@ -96,8 +96,9 @@ func reportLocation() *time.Location {
 // the next poll will attempt: it is written when a day's report is not ready
 // yet, so the state file explains a stalled cursor without needing the logs.
 type state struct {
-	LastCompleteDay string   `json:"last_complete_day,omitempty"`
-	PendingDays     []string `json:"pending_days,omitempty"`
+	Analytics       analyticsState `json:"analytics,omitzero"`
+	LastCompleteDay string         `json:"last_complete_day,omitempty"`
+	PendingDays     []string       `json:"pending_days,omitempty"`
 	// SkippedDays are report days the cursor was moved past without a report,
 	// keyed by day. They are asked for again on later polls until Apple
 	// answers or maxSkipAttempts is used up.
@@ -355,6 +356,8 @@ func (s *Source) Poll(ctx context.Context, raw []byte) ([]core.Event, []byte, er
 		}
 		events = append(events, revEvents...)
 	}
+
+	events = append(events, s.pollAnalytics(ctx, &st.Analytics, observed)...)
 
 	out, err := json.Marshal(st)
 	if err != nil {

@@ -107,3 +107,15 @@ SELECT json_object(
   )
 ) FROM daily;
 ```
+
+## Provider coverage and attribution
+
+Open **Apps → Report coverage** for each provider's first and last observation, latest stored check, expected delays, unavailable or suppressed readings and suggested action. Select a report and date window to inspect individual series and their dimensions. Historical observations remain visible after a failed refresh. A missing row can reflect privacy rules, eligibility, permissions or an absent file. It does not establish zero activity.
+
+* [Apple Analytics Reports](sources/appstore.md) use existing requests. Usage depends on consent. Keep campaign slices separate from standard metrics.
+* [Google Play](sources/googleplay.md) reports overlapping visitors by traffic and country. **Other** may combine small groups. Keep customer charges separate from merchant proceeds.
+* [RevenueCat Charts](sources/revenuecat.md) group customers or subscriptions by cohort and window. Keep trial and subscription retention separate from people returning to the app. A cohort conversion is distinct from first payment on a calendar day. Custom paywalls without tracked impressions have no measurable exposure rate.
+
+No provider writes to the daily usage endpoint. Send only genuine app-defined daily aggregates to that endpoint. A console export of devices, weekly users, subscriptions or cumulative conversions cannot replace a daily usage row or establish exact day 1, 7 or 30 retention. Loot does not turn downloads into activation.
+
+The campaign builder works locally. Use the public provider token from an [Apple campaign link](https://developer.apple.com/help/app-store-connect-analytics/acquisition/campaign-links/) and a campaign name, or a Play package and UTM tags. Apple uses a 24-hour first-download window and requires five individual first-time downloaders for a campaign to appear. Play can group small campaigns. Point an existing [Cloudflare tracked link](sources/cloudflareanalytics.md) at the generated destination if you want separate visit counts. Neither a visit nor a store listing acquisition proves that a specific person paid.

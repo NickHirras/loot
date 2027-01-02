@@ -1,5 +1,5 @@
 // Package revenuecat receives RevenueCat webhooks and turns them into events.
-// It is a webhook-only source: PollInterval is zero and Poll does nothing.
+// Optional REST polling supplies project audience and chart snapshots.
 package revenuecat
 
 import (
@@ -37,9 +37,7 @@ type Source struct {
 	// settlements. Off by default: a TestFlight purchase is not a customer.
 	IncludeSandbox bool
 
-	// Optional REST API v2 polling for project overview active users (28d).
-	// When APIKey and Projects are set, Poll fetches GET /v2/projects/{id}/metrics/overview
-	// on PollEvery and emits silent `audience` snapshots.
+	// Optional REST API v2 polling for project overview and chart snapshots.
 	APIKey    string
 	Projects  []Project
 	PollEvery time.Duration
@@ -67,13 +65,14 @@ func New(secret string, log *slog.Logger) *Source {
 func (s *Source) Name() string { return Name }
 
 // Poll implements core.Source. When v2 API credentials and projects are set,
-// it fetches each project's 28-day active users from /metrics/overview;
-// otherwise RevenueCat is webhook-only and Poll does nothing.
+// it fetches each project's overview and independent Charts snapshots.
+// Otherwise RevenueCat is webhook-only and Poll does nothing.
 func (s *Source) Poll(ctx context.Context, rawState []byte) ([]core.Event, []byte, error) {
 	if !s.pollingEnabled() {
 		return nil, rawState, nil
 	}
-	return s.pollOverview(ctx, rawState)
+	events, state, err := s.pollOverview(ctx, rawState)
+	return append(events, s.pollCharts(ctx, s.now().UTC())...), state, err
 }
 
 // PollInterval implements core.Source; 0 marks this source as webhook-only.
@@ -90,13 +89,24 @@ func (s *Source) PollInterval() time.Duration {
 // Check implements core.Checker. Verifies webhook secret configuration and,
 // when v2 metrics polling is enabled, checks the API key against each project.
 func (s *Source) Check(ctx context.Context) error {
+	var warnings []string
+	if s.Secret == "" {
+		warnings = append(warnings, "no secret set: anyone who can reach /hooks/revenuecat can inject drops")
+	}
 	if s.pollingEnabled() {
-		if err := s.checkOverview(ctx); err != nil {
-			return err
+		overviewErr := s.checkOverview(ctx)
+		if chartErr := s.checkCharts(ctx); chartErr != nil {
+			warnings = append(warnings, chartErr.Error())
+		}
+		if overviewErr != nil {
+			if len(warnings) > 0 {
+				return fmt.Errorf("%w. %s", overviewErr, strings.Join(warnings, ". "))
+			}
+			return overviewErr
 		}
 	}
-	if s.Secret == "" {
-		return core.Warning{Msg: "no secret set: anyone who can reach /hooks/revenuecat can inject drops"}
+	if len(warnings) > 0 {
+		return core.Warning{Msg: strings.Join(warnings, ". ")}
 	}
 	return nil
 }

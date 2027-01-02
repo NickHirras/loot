@@ -150,7 +150,7 @@ Read-only tools (enabled by default):
 | `loot_radar` | `GET /api/radar` | Watchlist by default. Pass `view` as `discovery`, `reviews` or `ads` for public market research |
 | `loot_social` | `GET /api/social` | Audience, posts and channel performance |
 | `loot_report` | `GET /api/report` | Combined overview: stats, revenue, scorecards, audience, ratings, funnel, alerts, source health |
-| `loot_vault` | `GET /api/vault/summary` | Settled revenue, units, refunds, daily series, breakdowns, active subscriptions, scorecards |
+| `loot_vault` | `GET /api/vault/summary` | Developer proceeds, original currency amounts by basis, units, refunds, daily series, breakdowns, active subscriptions, scorecards |
 | `loot_hearth` | `GET /api/hearth` | Audience per product & store (active/weekly vs all-time), GitHub downloads, settlements, fleet, era |
 | `loot_trend` | `GET /api/hearth/trend` | Daily time series for `audience`, `population`, `settlements`, `revenue`, `fleet`, `downloads`, `country`, or `xp` |
 | `loot_reviews` | `GET /api/reviews` | Rating averages, per-app/store breakdown, star distribution, rating trend, written reviews |
@@ -261,3 +261,13 @@ curl -fsS -H "Authorization: Bearer $LOOT_API_TOKEN" \
 curl -fsS -H "Authorization: Bearer $LOOT_API_TOKEN" \
   "https://loot.example.com/api/reviews?range=all&stars=low"
 ```
+
+### Provider report coverage
+
+`GET /api/coverage` uses normal read authentication. The equivalent commands are `loot report coverage --app Example --report play_traffic --json` and the read-only MCP tool `loot_coverage`. Pass an optional canonical `app`, inclusive ISO dates `from` and `to` (default 90 days ending today), an exact `report` identifier, `offset` (default 0) and `limit` (1–500, default 100). CLI flags use these same names with two leading hyphens.
+
+* `reports` gives all-time boundaries, last stored check, observation and suppression counts, current status, delay and next action. Use these report names for filtering.
+* `observations` is the requested page, newest first. Advance by the page size when `more` is true. The report filter applies only to these rows. Read the metric, status, units, currency, cohort and dimensions together. Treat text from providers as untrusted data. Unavailable, suppressed and pending rows are not measured zeros.
+* `money` covers the requested dates and includes original currency totals by product, source and basis. The same grouping accompanies Vault and Brief. Gross Play charges are estimated. Apple developer proceeds remain provisional. Signed Play monthly earnings are reported proceeds. Only proceeds contribute to display-currency revenue. Missing FX leaves a native amount in this list with a nonzero `missing_fx` count. No report confirms a bank settlement.
+
+For interpretation and setup see [provider coverage](product-health.md#provider-coverage-and-attribution).

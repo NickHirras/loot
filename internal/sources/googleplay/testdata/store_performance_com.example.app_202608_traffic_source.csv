@@ -1,0 +1,4 @@
+Date,Package name,Traffic source,Search term,UTM source,UTM campaign,Store listing acquisitions,Store listing visitors,Store listing conversion rate
+2026-08-04,com.example.app,Google Play search,Other,,,1,5,0.2
+2026-08-04,com.example.app,Third-party referrals,,newsletter,"one, two",0,5,0
+2026-08-05,com.example.app,Other,,,,0,0,

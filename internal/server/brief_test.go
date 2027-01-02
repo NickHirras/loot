@@ -70,7 +70,8 @@ func TestBriefComparisonAndScope(t *testing.T) {
 		}
 		insertBrief(t, h, core.Event{App: "Alpha", Source: "appstore", Day: briefDay(age), Kind: "sale", IsLedger: true, Quantity: 1, AmountBase: price})
 		if age >= 3 {
-			insertBrief(t, h, core.Event{App: "Beta", Source: "googleplay", Day: briefDay(age), Kind: "sale", IsLedger: true, Quantity: 1, AmountBase: 20})
+			insertBrief(t, h, core.Event{App: "Beta", Source: "googleplay", Day: briefDay(age), Kind: "sale", IsLedger: true, Quantity: 1, AmountBase: 23})
+			insertBrief(t, h, core.Event{App: "Beta", Source: "googleplay", Day: briefDay(age), Kind: "play_earnings", IsLedger: true, AmountBase: 20})
 		}
 	}
 	for _, e := range []core.Event{
@@ -154,7 +155,8 @@ func TestBriefCoverageAndPrivacy(t *testing.T) {
 func TestBriefCurrentOnlyPaceAndRecentAd(t *testing.T) {
 	h := newHarness(t, false)
 	for age := 1; age <= 28; age++ {
-		insertBrief(t, h, core.Event{App: "A", Source: "googleplay", Day: briefDay(age), Kind: "sale", IsLedger: true, Quantity: 2, AmountBase: 12.5})
+		insertBrief(t, h, core.Event{App: "A", Source: "googleplay", Day: briefDay(age), Kind: "sale", IsLedger: true, Quantity: 2, AmountBase: 15})
+		insertBrief(t, h, core.Event{App: "A", Source: "googleplay", Day: briefDay(age), Kind: "play_earnings", IsLedger: true, AmountBase: 12.5})
 		ad := funnelAd(t, "A", briefDay(age), "x", 10, "USD", 30)
 		d := core.AdDay{AdID: "x", Currency: "USD", Spend: 10, Tracked: true}
 		if age > 7 {

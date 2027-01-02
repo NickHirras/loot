@@ -1,6 +1,7 @@
 <script lang="ts">
   import WeeklyReview from './WeeklyReview.svelte'
   import ProductHealth from './ProductHealth.svelte'
+  import Coverage from './Coverage.svelte'
   import { onMount } from 'svelte'
   import { m } from '../paraglide/messages'
   import { getJSON } from './api'
@@ -91,6 +92,7 @@
         <section class="portfolio"><Portfolio {brief} /></section>
         <ProductHealth />
       </div>
+      {#key scope.current}<Coverage />{/key}
     {:else}
       <section class="hero">
         <div>

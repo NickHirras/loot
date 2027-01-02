@@ -1,0 +1,11 @@
+Description,Transaction Date,Transaction Type,Package ID,Buyer Currency,Amount (Buyer Currency),Merchant Currency,Amount (Merchant Currency)
+order-private,"Jul 2, 2026",Charge,com.example.app,CAD,13.00,USD,10.00
+order-private,"Jul 2, 2026",Google fee,com.example.app,CAD,-1.95,USD,-1.50
+order-private,"Jul 2, 2026",Charge refund,com.example.app,CAD,-6.50,USD,-5.00
+order-private,"Jul 2, 2026",Google fee refund,com.example.app,CAD,0.975,USD,0.75
+order-private,"Jul 2, 2026",Tax,com.example.app,CAD,-1.30,USD,-1.00
+order-private,"Jul 2, 2026",Adjustment,com.example.app,USD,0.10,USD,0.10
+order-private,"Jul 2, 2026",Adjustment,com.example.app,USD,0.20,USD,0.20
+order-private,"Jul 2, 2026",Charge,com.example.app,EUR,2.99,EUR,2.99
+order-private,"Jul 2, 2026",Charge,com.unrelated,USD,50,USD,50
+,"Jul 3, 2026",Chargeback fee,,USD,-2,USD,-2

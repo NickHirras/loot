@@ -126,7 +126,8 @@ func TestLocalizeRendersTemplateData(t *testing.T) {
 	if !ok {
 		t.Fatal("Localize declined the sales-day rule")
 	}
-	if title != "3 Verkäufe · 42.50 USD" {
+	basis, _ := i18n.Lookup("de", "fb_coverage_apple_amount")
+	if title != "3 Verkäufe · 42.50 USD "+basis {
 		t.Fatalf("german title = %q", title)
 	}
 	if subtitle != "Nistis · App Store" {
@@ -144,7 +145,7 @@ func TestLocalizeRendersTemplateData(t *testing.T) {
 		t.Fatalf("classify: %v", err)
 	}
 	title, _, _ = e.Localize(ctx, drop, one, nil, "de")
-	if title != "1 Verkauf · 42.50 USD" {
+	if title != "1 Verkauf · 42.50 USD "+basis {
 		t.Fatalf("singular german title = %q", title)
 	}
 }

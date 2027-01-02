@@ -117,7 +117,7 @@ var Catalog = []Entry{
 		"Your first ever drop — the moment Loot had something to report.",
 		func(s *Snapshot) string { return s.Agg.FirstDropDay }),
 	first("first_sale", core.TierBronze, "First sale",
-		"The first settled sale in a store's own financial report.",
+		"The first sale in a store report.",
 		func(s *Snapshot) string { return s.Agg.FirstSaleDay }),
 	first("first_subscriber", core.TierBronze, "First subscriber",
 		"Somebody decided to keep paying you.",

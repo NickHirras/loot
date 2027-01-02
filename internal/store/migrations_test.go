@@ -267,3 +267,35 @@ func TestFXRatesRoundTrip(t *testing.T) {
 		t.Fatalf("rates = %v as of %q, want only the newest table", rates, asOf)
 	}
 }
+
+func TestLegacyPlayGrossPreservedOutsideProceeds(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "legacy.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, v1Schema+`
+ CREATE TABLE schema_migrations(name TEXT PRIMARY KEY,applied_at INTEGER NOT NULL);
+ INSERT INTO schema_migrations VALUES('0001_init',0);
+ INSERT INTO events(id,source,kind,app,occurred_at,observed_at,amount,currency,quantity,dedupe_key,is_ledger)
+ VALUES('old','googleplay','sale','Example',1704067200000,1704067200000,2.99,'USD',1,'order',1);`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	for range 2 {
+		st, err := store.Open(ctx, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.DB().ExecContext(ctx, "UPDATE events SET amount_base=amount"); err != nil {
+			t.Fatal(err)
+		}
+		var original float64
+		var proceeds sql.NullFloat64
+		if err := st.DB().QueryRowContext(ctx, "SELECT amount_base,proceeds_base FROM events WHERE id='old'").Scan(&original, &proceeds); err != nil || original != 2.99 || proceeds.Valid {
+			t.Fatal(err, original, proceeds)
+		}
+		st.Close()
+	}
+}

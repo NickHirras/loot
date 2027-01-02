@@ -36,7 +36,7 @@ Forty-nine trophies ship with Loot, grouped as the wall lists them.
 | key | tier | what it takes |
 |---|---|---|
 | `first_blood` | bronze | your first ever drop |
-| `first_sale` | bronze | the first settled sale in a store's own financial report |
+| `first_sale` | bronze | the first sale in a store report |
 | `first_subscriber` | bronze | the first subscription or RevenueCat purchase |
 | `legendary_hunter` | gold | your first legendary drop |
 | `cursed_but_unbowed` | silver | a cursed drop followed by a rare or better inside 24 hours |

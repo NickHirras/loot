@@ -139,6 +139,7 @@
       />
     </div>
 
+    <p class="note">{m.fb_coverage_basis()}</p>
     <SubscriptionHealth />
 
     {#if isEmpty}

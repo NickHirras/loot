@@ -109,7 +109,7 @@ func (s *Store) RemapProducts(ctx context.Context, resolver Resolver) (int, erro
 
 	type pair struct{ source, app, product string }
 	rows, err := s.q.QueryContext(ctx,
-		`SELECT DISTINCT source, app, product FROM events`)
+		`SELECT DISTINCT source, app, product FROM events UNION SELECT source,app,product FROM provider_reports`)
 	if err != nil {
 		return 0, fmt.Errorf("remap products: %w", err)
 	}
@@ -130,6 +130,9 @@ func (s *Store) RemapProducts(ctx context.Context, resolver Resolver) (int, erro
 
 	changed := 0
 	for _, p := range pairs {
+		if p.app == "" {
+			continue
+		}
 		want := resolver.Resolve(p.source, p.app)
 		if want == p.product {
 			continue
@@ -143,6 +146,9 @@ func (s *Store) RemapProducts(ctx context.Context, resolver Resolver) (int, erro
 		n, err := res.RowsAffected()
 		if err != nil {
 			return changed, fmt.Errorf("remap product rows: %w", err)
+		}
+		if _, err := s.q.ExecContext(ctx, "UPDATE provider_reports SET product=? WHERE source=? AND app=? AND product<>?", want, p.source, p.app, want); err != nil {
+			return changed, err
 		}
 		changed += int(n)
 	}

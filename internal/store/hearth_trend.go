@@ -992,7 +992,7 @@ func (s *Store) trendSettlements(ctx context.Context, q HearthTrendQuery, today 
 	rows, err := s.q.QueryContext(ctx, `
         SELECT e.day, e.country,
                COALESCE(SUM(`+hearthPopulation+`), 0),
-               COALESCE(SUM(CASE WHEN `+ledgerRows+` THEN e.amount_base ELSE 0 END), 0)
+               COALESCE(SUM(CASE WHEN `+ledgerRows+` THEN e.proceeds_base ELSE 0 END), 0)
         FROM events e
         WHERE e.country <> ''`+strict+`
         GROUP BY e.day, e.country`, strictArgs...)
@@ -1160,7 +1160,7 @@ func (s *Store) trendSettlements(ctx context.Context, q HearthTrendQuery, today 
 func (s *Store) trendRevenue(ctx context.Context, q HearthTrendQuery, displayCurrency, today string) (HearthTrend, error) {
 	strict, strictArgs := s.scopeStrict("e")
 	rows, err := s.q.QueryContext(ctx, `
-        SELECT e.day, COALESCE(SUM(e.amount_base), 0)
+        SELECT e.day, COALESCE(SUM(e.proceeds_base), 0)
         FROM events e
         WHERE `+ledgerRows+` AND e.country <> ''`+strict+`
         GROUP BY e.day`, strictArgs...)

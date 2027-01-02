@@ -11,15 +11,20 @@
 //
 //	GET /storage/v1/b/{bucket}/o/{urlencoded name}?alt=media
 //
-// Two report families are ingested:
+// Report families include:
 //
 //   - sales/salesreport_YYYYMM.zip — the *estimated sales* report, one CSV of
 //     order lines, rewritten every day for the whole month. Each row becomes a
 //     silent ledger event, and each settled (app, day) also gets one
 //     non-silent "sales_day" summary whose drop is filed into that day's
 //     chest. Amounts are what the customer was charged: Play's service fee is
-//     not deducted, so these are gross figures. The monthly *earnings* report
-//     is the net truth and is ingested in a later quest.
+//     not deducted, so these are gross figures.
+//
+//   - earnings/earnings_YYYYMM.zip and additional adjustment files produce
+//     signed merchant-currency amounts, independent of estimated sales.
+//
+//   - stats/store_performance/ reports preserve the overlapping traffic
+//     source and country breakdowns as separate observations.
 //
 //   - stats/installs/installs_<package>_YYYYMM_<dimension>.csv — the install
 //     statistics. Only the "overview" and "country" dimensions are read; the
@@ -35,9 +40,9 @@
 // an already-summarized day are still stored, because the vault sums the rows
 // rather than the summaries.
 //
-// Financial report dates are Pacific Time; statistics dates are UTC. Because
-// the current month's sales file is still being rewritten, a day is only
-// summarized once it is older than yesterday in Pacific Time.
+// Keep each report's dates intact. Earnings use Pacific transaction dates,
+// while Play documents sales dates in UTC. The existing chest cutoff waits
+// until a sales date is older than yesterday in Pacific Time.
 //
 // Buyer city, state and postal code are read past and never stored: a drop
 // does not need to know which street the money came from.

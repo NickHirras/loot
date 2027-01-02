@@ -1,0 +1,7 @@
+Date	App Apple Identifier	Event	Page Type	Source Type	Counts	Unique Counts
+2026-08-15	123	Impression	No page	App Store search	31	24
+2026-08-15	123	Impression	No page	App Store search	2	2
+2026-08-15	123	Page view	Product page	App Store search	12	8
+2026-08-15	123	Page view	In-app event	App Store search	8	7
+2026-08-15	123	Tap	Product page	App Store search	4	4
+2026-08-16	123	Impression	No page	App Store browse	-	-

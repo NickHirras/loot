@@ -40,6 +40,8 @@ type Source struct {
 	// BackfillMonths is how many monthly reports a poll considers, counting
 	// the current month. 2 means "this month and last".
 	BackfillMonths int
+	// EarningsMonths also reconciles previously imported sales outside the rolling window.
+	EarningsMonths []string
 
 	// BaseURL is the Cloud Storage JSON API root; tests point it at httptest.
 	BaseURL string
@@ -118,6 +120,8 @@ func (s *Source) Check(ctx context.Context) error {
 
 // state is the persisted cursor.
 type state struct {
+	ReportFiles  map[string]reportFile        `json:"report_files,omitempty"`
+	ReportIssues map[string]map[string]string `json:"report_issues,omitempty"`
 	// SalesFiles maps a monthly sales object to the md5Hash Loot last read, so
 	// an unchanged month is never downloaded twice.
 	SalesFiles map[string]string `json:"sales_files"`
@@ -261,6 +265,8 @@ func (s *Source) Poll(ctx context.Context, raw []byte) ([]core.Event, []byte, er
 	if err != nil {
 		s.Log.Warn("googleplay: reviews failed", "error", err)
 	}
+
+	events = append(events, s.pollReports(ctx, &st, months, now)...)
 
 	out, err := json.Marshal(st)
 	if err != nil {

@@ -285,7 +285,7 @@ func (e *Engine) Localize(ctx context.Context, d core.Drop, ev core.Event, paylo
 		}
 	}
 	payload = localizePayload(ev, payload, lang)
-	data := e.buildTmplData(ev, payload)
+	data := e.buildTmplData(ev, payload, lang)
 
 	// A field the overlay left out keeps the stored text: a translation may
 	// legitimately be thin, and a German headline over an English subtitle is

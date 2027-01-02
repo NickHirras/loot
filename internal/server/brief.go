@@ -14,21 +14,22 @@ import (
 // Brief is the same aggregate-only evidence for the UI and optional model.
 // Dates are inclusive UTC days. The current (open) day is never compared.
 type Brief struct {
-	Diagnostics     []BriefAlert `json:"diagnostics"`
-	App             string       `json:"app"`
-	DisplayCurrency string       `json:"display_currency"`
-	From            string       `json:"from"`
-	To              string       `json:"to"`
-	PreviousFrom    string       `json:"previous_from"`
-	PreviousTo      string       `json:"previous_to"`
-	Headline        string       `json:"headline"`
-	Summary         string       `json:"summary"`
-	Alerts          []BriefAlert `json:"alerts"`
-	Warnings        []string     `json:"warnings"`
-	Total           Business     `json:"total"`
-	Apps            []Business   `json:"apps"`
-	Social          *BriefSocial `json:"social"`
-	Ads             *BriefAds    `json:"ads"`
+	Money           []store.MoneyBasis `json:"money"`
+	Diagnostics     []BriefAlert       `json:"diagnostics"`
+	App             string             `json:"app"`
+	DisplayCurrency string             `json:"display_currency"`
+	From            string             `json:"from"`
+	To              string             `json:"to"`
+	PreviousFrom    string             `json:"previous_from"`
+	PreviousTo      string             `json:"previous_to"`
+	Headline        string             `json:"headline"`
+	Summary         string             `json:"summary"`
+	Alerts          []BriefAlert       `json:"alerts"`
+	Warnings        []string           `json:"warnings"`
+	Total           Business           `json:"total"`
+	Apps            []Business         `json:"apps"`
+	Social          *BriefSocial       `json:"social"`
+	Ads             *BriefAds          `json:"ads"`
 }
 
 type Business struct {
@@ -155,6 +156,16 @@ func (s *Server) buildBrief(ctx context.Context, app string) (Brief, error) {
 	b.From = core.DayOf(end.AddDate(0, 0, 1-briefDays))
 	b.PreviousTo = core.DayOf(end.AddDate(0, 0, -briefDays))
 	b.PreviousFrom = core.DayOf(end.AddDate(0, 0, 1-2*briefDays))
+	b.Money, err = st.MoneyByBasis(ctx, b.From, b.To)
+	if err != nil {
+		return b, err
+	}
+	for _, m := range b.Money {
+		if m.Basis == "customer_gross" {
+			b.Warnings = append(b.Warnings, "Play customer charges are provisional gross sales. Revenue includes only reported Play earnings and can lag a month. Store proceeds do not confirm a bank payout.")
+			break
+		}
+	}
 	if err := b.businesses(ctx, st, ledger, end); err != nil {
 		return b, err
 	}
@@ -208,8 +219,10 @@ func (b *Brief) businesses(ctx context.Context, st *store.Store, ledger []store.
 		}
 		c := byApp[d.App]
 		c.sources[d.Source] = true
-		c.days[i]++
-		all.days[i]++
+		if !d.MissingProceeds {
+			c.days[i]++
+			all.days[i]++
+		}
 		get(d.App).addDay(d, i/7)
 		b.Total.addDay(d, i/7)
 	}

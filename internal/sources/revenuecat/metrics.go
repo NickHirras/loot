@@ -3,6 +3,7 @@ package revenuecat
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -62,6 +63,8 @@ func (s *Source) now() time.Time {
 	return time.Now()
 }
 
+var errOverviewPermission = errors.New("revenuecat: overview access denied")
+
 func (s *Source) fetchOverview(ctx context.Context, projectID string) (overviewResponse, error) {
 	endpoint := fmt.Sprintf("%s/v2/projects/%s/metrics/overview", s.baseURL(), url.PathEscape(projectID))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
@@ -82,19 +85,15 @@ func (s *Source) fetchOverview(ctx context.Context, projectID string) (overviewR
 		return overviewResponse{}, fmt.Errorf("revenuecat: read overview %s: %w", projectID, err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		msg := strings.TrimSpace(string(body))
-		if len(msg) > 240 {
-			msg = msg[:240]
-		}
 		switch resp.StatusCode {
 		case http.StatusUnauthorized:
-			return overviewResponse{}, fmt.Errorf("revenuecat: 401 Unauthorized for project %s — check sources.revenuecat.api_key (must be a v2 secret key)", projectID)
+			return overviewResponse{}, fmt.Errorf("%w (401 Unauthorized) for project %s — check sources.revenuecat.api_key (must be a v2 secret key)", errOverviewPermission, projectID)
 		case http.StatusForbidden:
-			return overviewResponse{}, fmt.Errorf("revenuecat: 403 Forbidden for project %s — grant charts_metrics:overview:read on the v2 API key", projectID)
+			return overviewResponse{}, fmt.Errorf("%w (403 Forbidden) for project %s — check charts_metrics:overview:read on the v2 API key", errOverviewPermission, projectID)
 		case http.StatusNotFound:
 			return overviewResponse{}, fmt.Errorf("revenuecat: 404 Not Found for project %s — check project id", projectID)
 		default:
-			return overviewResponse{}, fmt.Errorf("revenuecat: overview %s HTTP %d: %s", projectID, resp.StatusCode, msg)
+			return overviewResponse{}, fmt.Errorf("revenuecat: overview %s HTTP %d", projectID, resp.StatusCode)
 		}
 	}
 
@@ -112,11 +111,9 @@ func extractActiveUsers(ov overviewResponse) (int, string, bool) {
 	for _, want := range []string{"active_users", "active_customers"} {
 		for _, m := range ov.Metrics {
 			if m.Value != nil && strings.EqualFold(strings.TrimSpace(m.ID), want) {
-				n := int(math.Round(*m.Value))
-				if n < 0 {
-					n = 0
+				if *m.Value >= 0 && *m.Value <= 1e12 {
+					return int(math.Round(*m.Value)), m.ID, true
 				}
-				return n, m.ID, true
 			}
 		}
 	}
@@ -149,8 +146,9 @@ func (s *Source) pollOverview(ctx context.Context, rawState []byte) ([]core.Even
 	}
 
 	var (
-		events []core.Event
-		errs   []string
+		events  []core.Event
+		errs    []string
+		success bool
 	)
 	for _, proj := range s.Projects {
 		id := strings.TrimSpace(proj.ID)
@@ -158,13 +156,24 @@ func (s *Source) pollOverview(ctx context.Context, rawState []byte) ([]core.Even
 		if id == "" || app == "" {
 			continue
 		}
+		recordStatus := func(status, note string) {
+			events = append(events, core.ReportEvent(Name, app, "rc_overview", "status", now, []core.ReportRow{{
+				Day: today, Metric: "availability", Status: status, Note: note, Dimensions: map[string]string{"project": id},
+			}}))
+		}
 		ov, err := s.fetchOverview(ctx, id)
 		if err != nil {
+			if errors.Is(err, errOverviewPermission) {
+				recordStatus("permission", "Check the v2 key and charts_metrics:overview:read.")
+			} else {
+				recordStatus("pending", "Check the project ID and RevenueCat overview availability.")
+			}
 			errs = append(errs, err.Error())
 			continue
 		}
 		active, metricID, ok := extractActiveUsers(ov)
 		if !ok {
+			recordStatus("unavailable", "RevenueCat omitted active users from this overview.")
 			errs = append(errs, fmt.Sprintf("project %s overview had no active_users metric", id))
 			continue
 		}
@@ -205,9 +214,15 @@ func (s *Source) pollOverview(ctx context.Context, rawState []byte) ([]core.Even
 			Silent:     true,
 			Payload:    payload,
 		})
+		events = append(events, core.ReportEvent(Name, app, "rc_overview", id+":"+today, now, []core.ReportRow{{
+			Day: today, Metric: "active_users", Status: "measured", Unit: "#", Value: float64(active),
+			Dimensions: map[string]string{"project": id, "window": "28 days"},
+		}}))
+		recordStatus("measured", "")
+		success = true
 	}
-	if len(errs) > 0 && len(events) == 0 {
-		return nil, rawState, fmt.Errorf("%s", strings.Join(errs, "; "))
+	if len(errs) > 0 && !success {
+		return events, rawState, fmt.Errorf("%s", strings.Join(errs, "; "))
 	}
 	if len(errs) > 0 && s.Log != nil {
 		s.Log.Warn("revenuecat overview partial failure", "errors", strings.Join(errs, "; "))

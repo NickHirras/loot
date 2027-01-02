@@ -329,7 +329,7 @@ func (s *Store) CodexAggregates(ctx context.Context) (CodexAggregates, error) {
 	}
 	if agg.LedgerSourceFirstDay, err = s.codexFirstDays(ctx,
 		`SELECT e.source, MIN(e.day) FROM events e
-         WHERE `+ledgerRows+` AND e.amount_base <> 0`+strict+` GROUP BY e.source`,
+         WHERE `+ledgerRows+` AND e.proceeds_base <> 0`+strict+` GROUP BY e.source`,
 		strictArgs...); err != nil {
 		return agg, err
 	}
@@ -426,7 +426,7 @@ func (s *Store) codexLedgerDays(ctx context.Context) ([]SourceDay, error) {
 	strict, strictArgs := s.scopeStrict("e")
 	rows, err := s.q.QueryContext(ctx, `
         SELECT e.source, e.day,
-               COALESCE(SUM(e.amount_base), 0),
+               COALESCE(SUM(e.proceeds_base), 0),
                COALESCE(SUM(CASE WHEN `+isPaidUnit+` THEN e.quantity ELSE 0 END), 0),
                COALESCE(SUM(CASE WHEN `+isRefund+` THEN ABS(e.quantity) ELSE 0 END), 0)
         FROM events e
@@ -685,7 +685,7 @@ func (s *Store) RecapWindow(ctx context.Context, from, to string) (RecapAggregat
 		refunds sql.NullInt64
 	)
 	if err := s.q.QueryRowContext(ctx, `
-        SELECT COALESCE(SUM(e.amount_base), 0),
+        SELECT COALESCE(SUM(e.proceeds_base), 0),
                COALESCE(SUM(CASE WHEN `+isPaidUnit+` THEN e.quantity ELSE 0 END), 0),
                COALESCE(SUM(CASE WHEN `+isRefund+` THEN ABS(e.quantity) ELSE 0 END), 0)
         FROM events e
@@ -749,7 +749,7 @@ func (s *Store) RecapWindow(ctx context.Context, from, to string) (RecapAggregat
 		out.Series = append(out.Series, DayValue{Day: day})
 	}
 	daily, err := s.codexDayValues(ctx, `
-        SELECT e.day, COALESCE(SUM(e.amount_base), 0) FROM events e
+        SELECT e.day, COALESCE(SUM(e.proceeds_base), 0) FROM events e
         WHERE `+ledgerRows+` AND e.day BETWEEN ? AND ?`+strict+`
         GROUP BY e.day ORDER BY e.day`, append([]any{from, to}, strictArgs...)...)
 	if err != nil {
@@ -849,12 +849,12 @@ func (s *Store) recapTop(ctx context.Context, column, from, to string) (RecapSli
 	strict, strictArgs := s.scopeStrict("e")
 	err := s.q.QueryRowContext(ctx, `
         SELECT `+column+`,
-               COALESCE(SUM(e.amount_base), 0),
+               COALESCE(SUM(e.proceeds_base), 0),
                COALESCE(SUM(CASE WHEN `+isPaidUnit+` THEN e.quantity ELSE 0 END), 0)
         FROM events e
         WHERE `+ledgerRows+` AND e.day BETWEEN ? AND ? AND `+column+` <> ''`+strict+`
         GROUP BY `+column+`
-        ORDER BY SUM(e.amount_base) DESC, SUM(e.quantity) DESC
+        ORDER BY SUM(e.proceeds_base) DESC, SUM(e.quantity) DESC
         LIMIT 1`, append([]any{from, to}, strictArgs...)...).Scan(&r.Key, &r.RevenueBase, &r.Units)
 	if errors.Is(err, sql.ErrNoRows) {
 		return RecapSlice{}, nil

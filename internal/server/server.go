@@ -92,6 +92,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/weekly", s.handleWeekly)
 	s.registerProposals(mux, authRT)
 	s.registerNotifications(mux)
+	mux.HandleFunc("GET /api/coverage", s.handleCoverage)
 	mux.HandleFunc("GET /api/product-health", s.handleProductHealth)
 	mux.HandleFunc("GET /api/subscription-health", s.handleSubscriptionHealth)
 	mux.HandleFunc("GET /api/acquisition", s.handleAcquisition)
